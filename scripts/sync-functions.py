@@ -64,6 +64,8 @@ for filepath in glob.glob('filters/*.py'):
             'description': f"{func_id} version={version}",
         },
         'content': code_content,
+        'is_active': True,
+        'is_global': True,
         'created_at': created_at,
         'updated_at': int(time.time()),
         'valves': valves,
