@@ -25,6 +25,7 @@ SESSION_HEADERS = (
     "conversation-id",
 )
 
+
 def extract_text_content(content: Any) -> str:
     """Normalize string or multipart OpenAI message content into plain text."""
     if not content:

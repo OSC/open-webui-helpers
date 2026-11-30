@@ -65,7 +65,9 @@ def test_extract_latest_user_input_empty():
 
 def test_extract_latest_user_input_plain_text():
     """Test extract_latest_user_input with plain text"""
-    assert mlflow.extract_latest_user_input("Hello, how are you?") == "Hello, how are you?"
+    assert (
+        mlflow.extract_latest_user_input("Hello, how are you?") == "Hello, how are you?"
+    )
 
 
 def test_extract_latest_user_input_with_chat_history():
@@ -286,7 +288,7 @@ def test_extract_trailing_tool_exchanges_multiple_tools():
                 {
                     "id": "call_2",
                     "function": {"name": "tool2", "arguments": '{"input": "b"}'},
-                }
+                },
             ],
         },
         {
@@ -567,13 +569,18 @@ def test_filter_infer_client_open_webui():
     """Test _infer_client returns open-webui for chat_id source"""
     filter_instance = mlflow.Filter()
     assert filter_instance._infer_client("chat_id", "Mozilla/5.0") == "open-webui"
-    assert filter_instance._infer_client("temporary-chat", "Mozilla/5.0") == "open-webui"
+    assert (
+        filter_instance._infer_client("temporary-chat", "Mozilla/5.0") == "open-webui"
+    )
 
 
 def test_filter_infer_client_opencode():
     """Test _infer_client returns opencode for opencode source"""
     filter_instance = mlflow.Filter()
-    assert filter_instance._infer_client("header:x-opencode-session", "OpenCode/1.0") == "opencode"
+    assert (
+        filter_instance._infer_client("header:x-opencode-session", "OpenCode/1.0")
+        == "opencode"
+    )
     assert filter_instance._infer_client("api", "OpenCode/1.0") == "opencode"
 
 
@@ -722,7 +729,10 @@ def test_stream_accumulates_tool_calls(mocker):
                         {
                             "index": 0,
                             "id": "call_123",
-                            "function": {"name": "search", "arguments": '{"query": "test"}'},
+                            "function": {
+                                "name": "search",
+                                "arguments": '{"query": "test"}',
+                            },
                         }
                     ]
                 }
@@ -813,7 +823,9 @@ async def test_outlet_logs_trace_success(mocker):
     mock_span = MagicMock()
     mock_span.end = MagicMock()
 
-    with patch("mlflow.start_span_no_context", return_value=mock_span) as mock_start_span:
+    with patch(
+        "mlflow.start_span_no_context", return_value=mock_span
+    ) as mock_start_span:
         with patch("mlflow.set_tracking_uri"):
             with patch("mlflow.set_experiment"):
                 result = await filter_instance.outlet(body, None, meta, request)
@@ -863,7 +875,9 @@ async def test_outlet_calculates_latency(mocker):
     mock_span = MagicMock()
     mock_span.end = MagicMock()
 
-    with patch("mlflow.start_span_no_context", return_value=mock_span) as mock_start_span:
+    with patch(
+        "mlflow.start_span_no_context", return_value=mock_span
+    ) as mock_start_span:
         with patch("mlflow.set_tracking_uri"):
             with patch("mlflow.set_experiment"):
                 await filter_instance.outlet(body, None, meta, None)
@@ -966,7 +980,10 @@ async def test_outlet_handles_tool_exchanges(mocker):
                 "tool_calls": [
                     {
                         "id": "call_123",
-                        "function": {"name": "search", "arguments": '{"query": "test"}'},
+                        "function": {
+                            "name": "search",
+                            "arguments": '{"query": "test"}',
+                        },
                     }
                 ],
             },
@@ -1011,9 +1028,11 @@ def test_ensure_mlflow_configured_sets_env_and_tracking(mocker):
 
                 mock_set_uri.assert_called_once_with("http://test:5000")
                 mock_set_exp.assert_called_once_with("test-exp")
-                assert (
-                    filter_instance._mlflow_config
-                    == ("http://test:5000", "test-exp", "testuser", "testpass")
+                assert filter_instance._mlflow_config == (
+                    "http://test:5000",
+                    "test-exp",
+                    "testuser",
+                    "testpass",
                 )
 
 
@@ -1119,7 +1138,10 @@ def test_extract_tool_calls_start_idx_negative():
     """Test extract_tool_calls with negative start_idx"""
     messages = [
         {"role": "user", "content": "Hello"},
-        {"role": "assistant", "tool_calls": [{"id": "call_1", "function": {"name": "test"}}]},
+        {
+            "role": "assistant",
+            "tool_calls": [{"id": "call_1", "function": {"name": "test"}}],
+        },
     ]
     body = {}
     result = mlflow.extract_tool_calls(messages, body, start_idx=-1)
@@ -1180,9 +1202,15 @@ def test_extract_tool_calls_from_body_message_empty_dict():
 def test_extract_tool_calls_multiple_assistant_messages_with_start_idx():
     """Test extract_tool_calls with multiple assistant messages and start_idx"""
     messages = [
-        {"role": "assistant", "tool_calls": [{"id": "call_1", "function": {"name": "tool1"}}]},
+        {
+            "role": "assistant",
+            "tool_calls": [{"id": "call_1", "function": {"name": "tool1"}}],
+        },
         {"role": "user", "content": "Follow up"},
-        {"role": "assistant", "tool_calls": [{"id": "call_2", "function": {"name": "tool2"}}]},
+        {
+            "role": "assistant",
+            "tool_calls": [{"id": "call_2", "function": {"name": "tool2"}}],
+        },
     ]
     body = {}
     result = mlflow.extract_tool_calls(messages, body, start_idx=0)
@@ -1192,7 +1220,15 @@ def test_extract_tool_calls_multiple_assistant_messages_with_start_idx():
 def test_extract_trailing_tool_exchanges_tool_call_id_none():
     """Test extract_trailing_tool_exchanges when tool_call_id is None"""
     messages = [
-        {"role": "assistant", "tool_calls": [{"id": "call_123", "function": {"name": "search", "arguments": '{"query": "test"}'}}]},
+        {
+            "role": "assistant",
+            "tool_calls": [
+                {
+                    "id": "call_123",
+                    "function": {"name": "search", "arguments": '{"query": "test"}'},
+                }
+            ],
+        },
         {"role": "tool", "content": "Result", "tool_call_id": None},
     ]
     result = mlflow.extract_trailing_tool_exchanges(messages)
@@ -1227,7 +1263,12 @@ def test_extract_trailing_tool_exchanges_args_not_string():
     messages = [
         {
             "role": "assistant",
-            "tool_calls": [{"id": "call_123", "function": {"name": "search", "arguments": {"query": "test"}}}],
+            "tool_calls": [
+                {
+                    "id": "call_123",
+                    "function": {"name": "search", "arguments": {"query": "test"}},
+                }
+            ],
         },
         {"role": "tool", "content": "Result", "tool_call_id": "call_123"},
     ]
@@ -1241,7 +1282,9 @@ def test_extract_trailing_tool_exchanges_args_int():
     messages = [
         {
             "role": "assistant",
-            "tool_calls": [{"id": "call_123", "function": {"name": "search", "arguments": 123}}],
+            "tool_calls": [
+                {"id": "call_123", "function": {"name": "search", "arguments": 123}}
+            ],
         },
         {"role": "tool", "content": "Result", "tool_call_id": "call_123"},
     ]
@@ -1293,7 +1336,10 @@ def test_extract_trailing_tool_exchanges_trailing_tools_only():
 def test_extract_trailing_tool_exchanges_non_dict_trailing():
     """Test extract_trailing_tool_exchanges with non-dict trailing items"""
     messages = [
-        {"role": "assistant", "tool_calls": [{"id": "call_1", "function": {"name": "test"}}]},
+        {
+            "role": "assistant",
+            "tool_calls": [{"id": "call_1", "function": {"name": "test"}}],
+        },
         "not a dict",
         {"role": "tool", "content": "Result", "tool_call_id": "call_1"},
     ]
@@ -1357,7 +1403,9 @@ def test_extract_tool_name_both_none():
 def test_accumulate_streamed_tool_calls_non_dict_tc():
     """Test _accumulate_streamed_tool_calls with non-dict tc"""
     accumulator = {}
-    mlflow._accumulate_streamed_tool_calls(accumulator, ["not a dict", {"index": 0, "id": "call_1"}])
+    mlflow._accumulate_streamed_tool_calls(
+        accumulator, ["not a dict", {"index": 0, "id": "call_1"}]
+    )
     assert 0 in accumulator
     assert accumulator[0]["id"] == "call_1"
 
@@ -1365,7 +1413,9 @@ def test_accumulate_streamed_tool_calls_non_dict_tc():
 def test_accumulate_streamed_tool_calls_type_update():
     """Test _accumulate_streamed_tool_calls updates type"""
     accumulator = {}
-    mlflow._accumulate_streamed_tool_calls(accumulator, [{"index": 0, "type": "function", "id": "call_1"}])
+    mlflow._accumulate_streamed_tool_calls(
+        accumulator, [{"index": 0, "type": "function", "id": "call_1"}]
+    )
     assert accumulator[0]["type"] == "function"
 
 
@@ -1409,7 +1459,9 @@ def test_accumulate_streamed_tool_calls_same_index_accumulates():
 def test_accumulate_streamed_tool_calls_function_not_dict():
     """Test _accumulate_streamed_tool_calls when function is not a dict"""
     accumulator = {}
-    mlflow._accumulate_streamed_tool_calls(accumulator, [{"index": 0, "function": "not a dict"}])
+    mlflow._accumulate_streamed_tool_calls(
+        accumulator, [{"index": 0, "function": "not a dict"}]
+    )
     assert 0 in accumulator
     assert accumulator[0]["function"] == {"name": "", "arguments": ""}
 
@@ -1417,28 +1469,36 @@ def test_accumulate_streamed_tool_calls_function_not_dict():
 def test_accumulate_streamed_tool_calls_name_none():
     """Test _accumulate_streamed_tool_calls when function.name is None"""
     accumulator = {}
-    mlflow._accumulate_streamed_tool_calls(accumulator, [{"index": 0, "function": {"name": None}}])
+    mlflow._accumulate_streamed_tool_calls(
+        accumulator, [{"index": 0, "function": {"name": None}}]
+    )
     assert accumulator[0]["function"]["name"] == ""
 
 
 def test_accumulate_streamed_tool_calls_arguments_none():
     """Test _accumulate_streamed_tool_calls when function.arguments is None"""
     accumulator = {}
-    mlflow._accumulate_streamed_tool_calls(accumulator, [{"index": 0, "function": {"arguments": None}}])
+    mlflow._accumulate_streamed_tool_calls(
+        accumulator, [{"index": 0, "function": {"arguments": None}}]
+    )
     assert accumulator[0]["function"]["arguments"] == ""
 
 
 def test_accumulate_streamed_tool_calls_no_index():
     """Test _accumulate_streamed_tool_calls when index is missing"""
     accumulator = {}
-    mlflow._accumulate_streamed_tool_calls(accumulator, [{"function": {"name": "test"}}])
+    mlflow._accumulate_streamed_tool_calls(
+        accumulator, [{"function": {"name": "test"}}]
+    )
     assert 0 in accumulator
 
 
 def test_accumulate_streamed_tool_calls_index_none():
     """Test _accumulate_streamed_tool_calls when index is None"""
     accumulator = {}
-    mlflow._accumulate_streamed_tool_calls(accumulator, [{"index": None, "function": {"name": "test"}}])
+    mlflow._accumulate_streamed_tool_calls(
+        accumulator, [{"index": None, "function": {"name": "test"}}]
+    )
     # None as dict key is valid, but default is 0
     assert accumulator.get(None) is not None or accumulator.get(0) is not None
 
@@ -1629,7 +1689,9 @@ def test_stream_exception_handling(mocker, caplog):
     asyncio.run(filter_instance.inlet(body, None, meta, None))
 
     # Mock to raise an exception
-    with mocker.patch.object(filter_instance, "log", side_effect=Exception("Test error")):
+    with mocker.patch.object(
+        filter_instance, "log", side_effect=Exception("Test error")
+    ):
         event = {"choices": [{"delta": {"tool_calls": [{"index": 0}]}}]}
         # Should not raise exception
         result = filter_instance.stream(event, meta, None)
