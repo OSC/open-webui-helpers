@@ -1,7 +1,6 @@
 import logging
 import pytest
-from unittest.mock import AsyncMock, patch, MagicMock
-from fastapi import Request
+from unittest.mock import patch, MagicMock
 from filters import mlflow
 
 # ==================== Helper Function Tests ====================
@@ -939,7 +938,7 @@ async def test_outlet_extract_tool_calls_from_stream(mocker):
     mock_span = MagicMock()
     mock_span.end = MagicMock()
 
-    with patch("mlflow.start_span_no_context", return_value=mock_span) as mock_start_span:
+    with patch("mlflow.start_span_no_context", return_value=mock_span):
         with patch("mlflow.set_tracking_uri"):
             with patch("mlflow.set_experiment"):
                 await filter_instance.outlet(body, None, meta, None)
@@ -1606,8 +1605,6 @@ def test_stream_choice_not_dict(mocker):
     import asyncio
 
     asyncio.run(filter_instance.inlet(body, None, meta, None))
-
-    req_key = meta["_mlflow_req_id"]
 
     # Event with non-dict choice
     event = {"choices": ["not a dict"]}
