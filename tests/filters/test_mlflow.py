@@ -1068,3 +1068,807 @@ def test_ensure_mlflow_configured_reconfigures_on_change(mocker):
 
             mock_set_uri.assert_called_once()
             mock_set_exp.assert_called_once()
+
+
+def test_extract_tool_calls_no_choices():
+    """Test extract_tool_calls when choices exists but is empty"""
+    messages = []
+    body = {"choices": []}
+    result = mlflow.extract_tool_calls(messages, body)
+    assert result == []
+
+
+def test_extract_tool_calls_choices_not_list():
+    """Test extract_tool_calls when choices is not a list"""
+    messages = []
+    body = {"choices": "not a list"}
+    result = mlflow.extract_tool_calls(messages, body)
+    assert result == []
+
+
+def test_extract_tool_calls_choice_not_dict():
+    """Test extract_tool_calls when choice in choices is not a dict"""
+    messages = []
+    body = {"choices": ["not a dict"]}
+    result = mlflow.extract_tool_calls(messages, body)
+    assert result == []
+
+
+def test_extract_tool_calls_tool_calls_not_list():
+    """Test extract_tool_calls when tool_calls is not a list"""
+    messages = [
+        {"role": "assistant", "tool_calls": "not a list"},
+    ]
+    body = {}
+    result = mlflow.extract_tool_calls(messages, body)
+    assert result == []
+
+
+def test_extract_tool_calls_from_body_tool_calls_not_list():
+    """Test extract_tool_calls from body when tool_calls is not a list"""
+    messages = []
+    body = {"choices": [{"message": {"tool_calls": "not a list"}}]}
+    result = mlflow.extract_tool_calls(messages, body)
+    assert result == []
+
+
+def test_extract_tool_calls_from_body_no_message():
+    """Test extract_tool_calls from body when message is None"""
+    messages = []
+    body = {"choices": [{"message": None}]}
+    result = mlflow.extract_tool_calls(messages, body)
+    assert result == []
+
+
+def test_extract_tool_calls_start_idx_negative():
+    """Test extract_tool_calls with negative start_idx"""
+    messages = [
+        {"role": "user", "content": "Hello"},
+        {"role": "assistant", "tool_calls": [{"id": "call_1", "function": {"name": "test"}}]},
+    ]
+    body = {}
+    result = mlflow.extract_tool_calls(messages, body, start_idx=-1)
+    # Falls back to last assistant message
+    assert len(result) == 1
+
+
+def test_extract_tool_calls_tool_calls_none():
+    """Test extract_tool_calls when tool_calls is None"""
+    messages = [
+        {"role": "assistant", "tool_calls": None},
+    ]
+    body = {}
+    result = mlflow.extract_tool_calls(messages, body)
+    assert result == []
+
+
+def test_extract_tool_calls_from_body_tool_calls_none():
+    """Test extract_tool_calls from body when tool_calls is None"""
+    messages = []
+    body = {"choices": [{"message": {"tool_calls": None}}]}
+    result = mlflow.extract_tool_calls(messages, body)
+    assert result == []
+
+
+def test_extract_tool_calls_from_body_choices_not_list():
+    """Test extract_tool_calls from body when choices is not a list"""
+    messages = []
+    body = {"choices": "not a list"}
+    result = mlflow.extract_tool_calls(messages, body)
+    assert result == []
+
+
+def test_extract_tool_calls_from_body_empty_choices():
+    """Test extract_tool_calls from body when choices is empty list"""
+    messages = []
+    body = {"choices": []}
+    result = mlflow.extract_tool_calls(messages, body)
+    assert result == []
+
+
+def test_extract_tool_calls_from_body_choice_empty_dict():
+    """Test extract_tool_calls from body when choice is empty dict"""
+    messages = []
+    body = {"choices": [{}]}
+    result = mlflow.extract_tool_calls(messages, body)
+    assert result == []
+
+
+def test_extract_tool_calls_from_body_message_empty_dict():
+    """Test extract_tool_calls from body when message is empty dict"""
+    messages = []
+    body = {"choices": [{"message": {}}]}
+    result = mlflow.extract_tool_calls(messages, body)
+    assert result == []
+
+
+def test_extract_tool_calls_multiple_assistant_messages_with_start_idx():
+    """Test extract_tool_calls with multiple assistant messages and start_idx"""
+    messages = [
+        {"role": "assistant", "tool_calls": [{"id": "call_1", "function": {"name": "tool1"}}]},
+        {"role": "user", "content": "Follow up"},
+        {"role": "assistant", "tool_calls": [{"id": "call_2", "function": {"name": "tool2"}}]},
+    ]
+    body = {}
+    result = mlflow.extract_tool_calls(messages, body, start_idx=0)
+    assert len(result) == 2
+
+
+def test_extract_trailing_tool_exchanges_tool_call_id_none():
+    """Test extract_trailing_tool_exchanges when tool_call_id is None"""
+    messages = [
+        {"role": "assistant", "tool_calls": [{"id": "call_123", "function": {"name": "search", "arguments": '{"query": "test"}'}}]},
+        {"role": "tool", "content": "Result", "tool_call_id": None},
+    ]
+    result = mlflow.extract_trailing_tool_exchanges(messages)
+    assert len(result) == 1
+    assert result[0]["tool_call_id"] is None
+
+
+def test_extract_trailing_tool_exchanges_function_none():
+    """Test extract_trailing_tool_exchanges when function is None"""
+    messages = [
+        {"role": "assistant", "tool_calls": [{"id": "call_123", "function": None}]},
+        {"role": "tool", "content": "Result", "tool_call_id": "call_123"},
+    ]
+    result = mlflow.extract_trailing_tool_exchanges(messages)
+    assert len(result) == 1
+    assert result[0]["name"] == "unknown_tool"
+
+
+def test_extract_trailing_tool_exchanges_tc_not_dict():
+    """Test extract_trailing_tool_exchanges when tool_call is not a dict"""
+    messages = [
+        {"role": "assistant", "tool_calls": ["not a dict"]},
+        {"role": "tool", "content": "Result", "tool_call_id": "call_123"},
+    ]
+    result = mlflow.extract_trailing_tool_exchanges(messages)
+    assert len(result) == 1
+    assert result[0]["name"] == "unknown_tool"
+
+
+def test_extract_trailing_tool_exchanges_args_not_string():
+    """Test extract_trailing_tool_exchanges when arguments is already a dict"""
+    messages = [
+        {
+            "role": "assistant",
+            "tool_calls": [{"id": "call_123", "function": {"name": "search", "arguments": {"query": "test"}}}],
+        },
+        {"role": "tool", "content": "Result", "tool_call_id": "call_123"},
+    ]
+    result = mlflow.extract_trailing_tool_exchanges(messages)
+    assert len(result) == 1
+    assert result[0]["arguments"] == {"query": "test"}
+
+
+def test_extract_trailing_tool_exchanges_args_int():
+    """Test extract_trailing_tool_exchanges when arguments is an int (non-dict)"""
+    messages = [
+        {
+            "role": "assistant",
+            "tool_calls": [{"id": "call_123", "function": {"name": "search", "arguments": 123}}],
+        },
+        {"role": "tool", "content": "Result", "tool_call_id": "call_123"},
+    ]
+    result = mlflow.extract_trailing_tool_exchanges(messages)
+    assert len(result) == 1
+    # When parsed_args is not a dict, it wraps in {"input": parsed_args}
+    assert result[0]["arguments"] == {"input": 123}
+
+
+def test_extract_trailing_tool_exchanges_name_from_tc():
+    """Test extract_trailing_tool_exchanges gets name from tool_call directly"""
+    messages = [
+        {
+            "role": "assistant",
+            "tool_calls": [{"id": "call_123", "name": "direct_name", "function": {}}],
+        },
+        {"role": "tool", "content": "Result", "tool_call_id": "call_123"},
+    ]
+    result = mlflow.extract_trailing_tool_exchanges(messages)
+    assert len(result) == 1
+    assert result[0]["name"] == "direct_name"
+
+
+def test_extract_trailing_tool_exchanges_all_none_names():
+    """Test extract_trailing_tool_exchanges when all names are None"""
+    messages = [
+        {
+            "role": "assistant",
+            "tool_calls": [{"id": "call_123", "function": {"name": None}}],
+        },
+        {"role": "tool", "content": "Result", "tool_call_id": "call_123", "name": None},
+    ]
+    result = mlflow.extract_trailing_tool_exchanges(messages)
+    assert len(result) == 1
+    assert result[0]["name"] == "unknown_tool"
+
+
+def test_extract_trailing_tool_exchanges_trailing_tools_only():
+    """Test extract_trailing_tool_exchanges when only tool messages exist"""
+    messages = [
+        {"role": "tool", "content": "Result 1", "tool_call_id": "call_1"},
+        {"role": "tool", "content": "Result 2", "tool_call_id": "call_2"},
+    ]
+    result = mlflow.extract_trailing_tool_exchanges(messages)
+    # No assistant message to match, so all become unknown_tool
+    assert len(result) == 2
+
+
+def test_extract_trailing_tool_exchanges_non_dict_trailing():
+    """Test extract_trailing_tool_exchanges with non-dict trailing items"""
+    messages = [
+        {"role": "assistant", "tool_calls": [{"id": "call_1", "function": {"name": "test"}}]},
+        "not a dict",
+        {"role": "tool", "content": "Result", "tool_call_id": "call_1"},
+    ]
+    result = mlflow.extract_trailing_tool_exchanges(messages)
+    assert len(result) == 1
+
+
+def test_extract_tool_name_none_input():
+    """Test _extract_tool_name with None input"""
+    assert mlflow._extract_tool_name(None) is None
+
+
+def test_extract_tool_name_not_dict():
+    """Test _extract_tool_name with non-dict input"""
+    assert mlflow._extract_tool_name("not a dict") is None
+    assert mlflow._extract_tool_name(123) is None
+
+
+def test_extract_tool_name_function_name():
+    """Test _extract_tool_name extracts name from function"""
+    tool_call = {"function": {"name": "test_function"}}
+    assert mlflow._extract_tool_name(tool_call) == "test_function"
+
+
+def test_extract_tool_name_function_name_none():
+    """Test _extract_tool_name when function name is None"""
+    tool_call = {"function": {"name": None}}
+    assert mlflow._extract_tool_name(tool_call) is None
+
+
+def test_extract_tool_name_function_none():
+    """Test _extract_tool_name when function is None"""
+    tool_call = {"function": None}
+    assert mlflow._extract_tool_name(tool_call) is None
+
+
+def test_extract_tool_name_function_not_dict():
+    """Test _extract_tool_name when function is not a dict"""
+    tool_call = {"function": "not a dict"}
+    assert mlflow._extract_tool_name(tool_call) is None
+
+
+def test_extract_tool_name_name_field():
+    """Test _extract_tool_name extracts name from name field"""
+    tool_call = {"name": "direct_name"}
+    assert mlflow._extract_tool_name(tool_call) == "direct_name"
+
+
+def test_extract_tool_name_name_none():
+    """Test _extract_tool_name when name field is None"""
+    tool_call = {"name": None}
+    assert mlflow._extract_tool_name(tool_call) is None
+
+
+def test_extract_tool_name_both_none():
+    """Test _extract_tool_name when both function.name and name are None"""
+    tool_call = {"function": {"name": None}, "name": None}
+    assert mlflow._extract_tool_name(tool_call) is None
+
+
+def test_accumulate_streamed_tool_calls_non_dict_tc():
+    """Test _accumulate_streamed_tool_calls with non-dict tc"""
+    accumulator = {}
+    mlflow._accumulate_streamed_tool_calls(accumulator, ["not a dict", {"index": 0, "id": "call_1"}])
+    assert 0 in accumulator
+    assert accumulator[0]["id"] == "call_1"
+
+
+def test_accumulate_streamed_tool_calls_type_update():
+    """Test _accumulate_streamed_tool_calls updates type"""
+    accumulator = {}
+    mlflow._accumulate_streamed_tool_calls(accumulator, [{"index": 0, "type": "function", "id": "call_1"}])
+    assert accumulator[0]["type"] == "function"
+
+
+def test_accumulate_streamed_tool_calls_empty_list():
+    """Test _accumulate_streamed_tool_calls with empty list"""
+    accumulator = {}
+    mlflow._accumulate_streamed_tool_calls(accumulator, [])
+    assert accumulator == {}
+
+
+def test_accumulate_streamed_tool_calls_multiple_indices():
+    """Test _accumulate_streamed_tool_calls with multiple indices"""
+    accumulator = {}
+    mlflow._accumulate_streamed_tool_calls(
+        accumulator,
+        [
+            {"index": 0, "id": "call_1", "function": {"name": "tool1"}},
+            {"index": 1, "id": "call_2", "function": {"name": "tool2"}},
+        ],
+    )
+    assert 0 in accumulator
+    assert 1 in accumulator
+    assert accumulator[0]["id"] == "call_1"
+    assert accumulator[1]["id"] == "call_2"
+
+
+def test_accumulate_streamed_tool_calls_same_index_accumulates():
+    """Test _accumulate_streamed_tool_calls accumulates on same index"""
+    accumulator = {}
+    mlflow._accumulate_streamed_tool_calls(
+        accumulator,
+        [
+            {"index": 0, "function": {"name": "tool"}},
+            {"index": 0, "function": {"arguments": '{"arg": "value"}'}},
+        ],
+    )
+    assert accumulator[0]["function"]["name"] == "tool"
+    assert accumulator[0]["function"]["arguments"] == '{"arg": "value"}'
+
+
+def test_accumulate_streamed_tool_calls_function_not_dict():
+    """Test _accumulate_streamed_tool_calls when function is not a dict"""
+    accumulator = {}
+    mlflow._accumulate_streamed_tool_calls(accumulator, [{"index": 0, "function": "not a dict"}])
+    assert 0 in accumulator
+    assert accumulator[0]["function"] == {"name": "", "arguments": ""}
+
+
+def test_accumulate_streamed_tool_calls_name_none():
+    """Test _accumulate_streamed_tool_calls when function.name is None"""
+    accumulator = {}
+    mlflow._accumulate_streamed_tool_calls(accumulator, [{"index": 0, "function": {"name": None}}])
+    assert accumulator[0]["function"]["name"] == ""
+
+
+def test_accumulate_streamed_tool_calls_arguments_none():
+    """Test _accumulate_streamed_tool_calls when function.arguments is None"""
+    accumulator = {}
+    mlflow._accumulate_streamed_tool_calls(accumulator, [{"index": 0, "function": {"arguments": None}}])
+    assert accumulator[0]["function"]["arguments"] == ""
+
+
+def test_accumulate_streamed_tool_calls_no_index():
+    """Test _accumulate_streamed_tool_calls when index is missing"""
+    accumulator = {}
+    mlflow._accumulate_streamed_tool_calls(accumulator, [{"function": {"name": "test"}}])
+    assert 0 in accumulator
+
+
+def test_accumulate_streamed_tool_calls_index_none():
+    """Test _accumulate_streamed_tool_calls when index is None"""
+    accumulator = {}
+    mlflow._accumulate_streamed_tool_calls(accumulator, [{"index": None, "function": {"name": "test"}}])
+    # None as dict key is valid, but default is 0
+    assert accumulator.get(None) is not None or accumulator.get(0) is not None
+
+
+def test_accumulate_streamed_tool_calls_type_none():
+    """Test _accumulate_streamed_tool_calls when type is None"""
+    accumulator = {}
+    mlflow._accumulate_streamed_tool_calls(accumulator, [{"index": 0, "type": None}])
+    # type should remain as default "function" since None is falsy
+    assert accumulator[0]["type"] == "function"
+
+
+@pytest.mark.asyncio
+async def test_inlet_sets_request_state(mocker):
+    """Test inlet sets mlflow_skip on request.state for title generation"""
+    filter_instance = mlflow.Filter()
+
+    class MockState:
+        pass
+
+    class MockRequest:
+        def __init__(self):
+            self.state = MockState()
+
+        class headers:
+            @staticmethod
+            def get(header_name):
+                return None
+
+    body = {"messages": [{"role": "user", "content": "Generate a title"}]}
+    meta = {"task": "title_generation"}
+    request = MockRequest()
+
+    result = await filter_instance.inlet(body, None, meta, request)
+
+    assert result == body
+    assert meta.get("_mlflow_skip") is True
+    assert getattr(request.state, "mlflow_skip", False) is True
+
+
+@pytest.mark.asyncio
+async def test_inlet_sets_request_state_req_key(mocker):
+    """Test inlet sets mlflow_req_key on request.state"""
+    filter_instance = mlflow.Filter()
+
+    class MockState:
+        pass
+
+    class MockRequest:
+        def __init__(self):
+            self.state = MockState()
+
+        class headers:
+            @staticmethod
+            def get(header_name):
+                if header_name == "x-session-id":
+                    return "test-session"
+                return None
+
+    body = {
+        "chat_id": "chat_123",
+        "messages": [{"role": "user", "content": "Hello"}],
+    }
+    meta = {}
+    request = MockRequest()
+
+    result = await filter_instance.inlet(body, None, meta, request)
+
+    assert result == body
+    assert hasattr(request.state, "mlflow_req_key")
+    assert meta.get("_mlflow_req_id") == request.state.mlflow_req_key
+
+
+@pytest.mark.asyncio
+async def test_inlet_request_state_missing(mocker):
+    """Test inlet handles request without state attribute"""
+    filter_instance = mlflow.Filter()
+
+    class MockRequest:
+        class headers:
+            @staticmethod
+            def get(header_name):
+                if header_name == "x-session-id":
+                    return "test-session"
+                return None
+
+    body = {
+        "chat_id": "chat_123",
+        "messages": [{"role": "user", "content": "Hello"}],
+    }
+    meta = {}
+    request = MockRequest()
+
+    # Should not raise exception
+    result = await filter_instance.inlet(body, None, meta, request)
+    assert result == body
+
+
+def test_stream_gets_req_key_from_request_state(mocker):
+    """Test stream gets req_key from request.state when meta missing"""
+    filter_instance = mlflow.Filter()
+
+    # Create inlet data
+    body = {
+        "chat_id": "chat_123",
+        "messages": [{"role": "user", "content": "Hello"}],
+    }
+    meta = {}
+
+    import asyncio
+
+    asyncio.run(filter_instance.inlet(body, None, meta, None))
+
+    req_key = meta["_mlflow_req_id"]
+
+    # Create request with state
+    class MockState:
+        mlflow_req_key = req_key
+
+    class MockRequest:
+        def __init__(self):
+            self.state = MockState()
+
+        class headers:
+            @staticmethod
+            def get(header_name):
+                return None
+
+    request = MockRequest()
+
+    # Stream event without meta _mlflow_req_id
+    event = {
+        "choices": [
+            {
+                "delta": {
+                    "tool_calls": [
+                        {"index": 0, "id": "call_123", "function": {"name": "search"}}
+                    ]
+                }
+            }
+        ]
+    }
+
+    # Remove from meta to force fallback to request.state
+    del meta["_mlflow_req_id"]
+
+    result = filter_instance.stream(event, meta, request)
+
+    assert result == event
+    # Should still have accumulated tool calls via request.state fallback
+    inlet_data = filter_instance.pending_inlets.get(req_key)
+    if inlet_data:
+        assert 0 in inlet_data["streamed_tool_calls"]
+
+
+def test_stream_choice_not_dict(mocker):
+    """Test stream handles choice that is not a dict"""
+    filter_instance = mlflow.Filter()
+
+    # Create inlet
+    body = {"chat_id": "chat_123", "messages": [{"role": "user", "content": "Hello"}]}
+    meta = {}
+
+    import asyncio
+
+    asyncio.run(filter_instance.inlet(body, None, meta, None))
+
+    req_key = meta["_mlflow_req_id"]
+
+    # Event with non-dict choice
+    event = {"choices": ["not a dict"]}
+
+    result = filter_instance.stream(event, meta, None)
+
+    assert result == event
+    # Should not crash, just skip the non-dict choice
+
+
+def test_stream_exception_handling(mocker, caplog):
+    """Test stream handles exceptions gracefully"""
+    filter_instance = mlflow.Filter()
+    filter_instance.valves.debug = True
+
+    # Create inlet
+    body = {"chat_id": "chat_123", "messages": [{"role": "user", "content": "Hello"}]}
+    meta = {}
+
+    import asyncio
+
+    asyncio.run(filter_instance.inlet(body, None, meta, None))
+
+    # Mock to raise an exception
+    with mocker.patch.object(filter_instance, "log", side_effect=Exception("Test error")):
+        event = {"choices": [{"delta": {"tool_calls": [{"index": 0}]}}]}
+        # Should not raise exception
+        result = filter_instance.stream(event, meta, None)
+        assert result == event
+
+
+def test_stream_no_choices_key(mocker):
+    """Test stream handles event without choices key"""
+    filter_instance = mlflow.Filter()
+
+    # Create inlet
+    body = {"chat_id": "chat_123", "messages": [{"role": "user", "content": "Hello"}]}
+    meta = {}
+
+    import asyncio
+
+    asyncio.run(filter_instance.inlet(body, None, meta, None))
+
+    event = {}  # No choices key
+
+    result = filter_instance.stream(event, meta, None)
+
+    assert result == event
+
+
+def test_stream_choices_none(mocker):
+    """Test stream handles choices as None"""
+    filter_instance = mlflow.Filter()
+
+    # Create inlet
+    body = {"chat_id": "chat_123", "messages": [{"role": "user", "content": "Hello"}]}
+    meta = {}
+
+    import asyncio
+
+    asyncio.run(filter_instance.inlet(body, None, meta, None))
+
+    event = {"choices": None}
+
+    result = filter_instance.stream(event, meta, None)
+
+    assert result == event
+
+
+def test_stream_delta_not_dict(mocker):
+    """Test stream handles delta that is not a dict"""
+    filter_instance = mlflow.Filter()
+
+    # Create inlet
+    body = {"chat_id": "chat_123", "messages": [{"role": "user", "content": "Hello"}]}
+    meta = {}
+
+    import asyncio
+
+    asyncio.run(filter_instance.inlet(body, None, meta, None))
+
+    event = {"choices": [{"delta": "not a dict"}]}
+
+    result = filter_instance.stream(event, meta, None)
+
+    assert result == event
+
+
+def test_stream_tool_calls_not_list(mocker):
+    """Test stream handles tool_calls that is not a list"""
+    filter_instance = mlflow.Filter()
+
+    # Create inlet
+    body = {"chat_id": "chat_123", "messages": [{"role": "user", "content": "Hello"}]}
+    meta = {}
+
+    import asyncio
+
+    asyncio.run(filter_instance.inlet(body, None, meta, None))
+
+    event = {"choices": [{"delta": {"tool_calls": "not a list"}}]}
+
+    result = filter_instance.stream(event, meta, None)
+
+    assert result == event
+
+
+def test_stream_no_delta(mocker):
+    """Test stream handles choice without delta"""
+    filter_instance = mlflow.Filter()
+
+    # Create inlet
+    body = {"chat_id": "chat_123", "messages": [{"role": "user", "content": "Hello"}]}
+    meta = {}
+
+    import asyncio
+
+    asyncio.run(filter_instance.inlet(body, None, meta, None))
+
+    event = {"choices": [{}]}
+
+    result = filter_instance.stream(event, meta, None)
+
+    assert result == event
+
+
+@pytest.mark.asyncio
+async def test_outlet_gets_req_key_from_request_state(mocker):
+    """Test outlet gets req_key from request.state when meta missing"""
+    filter_instance = mlflow.Filter()
+
+    # Create inlet
+    body = {
+        "chat_id": "chat_123",
+        "messages": [
+            {"role": "user", "content": "Hello"},
+            {"role": "assistant", "content": "Hi"},
+        ],
+    }
+    meta = {}
+
+    await filter_instance.inlet(body, None, meta, None)
+
+    req_key = meta["_mlflow_req_id"]
+
+    # Create request with state
+    class MockState:
+        mlflow_req_key = req_key
+
+    class MockRequest:
+        def __init__(self):
+            self.state = MockState()
+
+        class headers:
+            @staticmethod
+            def get(header_name):
+                if header_name == "x-session-id":
+                    return "test-session"
+                if header_name == "user-agent":
+                    return "test-agent"
+                return None
+
+    request = MockRequest()
+
+    # Remove from meta to force fallback
+    del meta["_mlflow_req_id"]
+
+    mock_span = MagicMock()
+    mock_span.end = MagicMock()
+
+    with patch("mlflow.start_span_no_context", return_value=mock_span):
+        with patch("mlflow.set_tracking_uri"):
+            with patch("mlflow.set_experiment"):
+                result = await filter_instance.outlet(body, None, meta, request)
+
+                assert result == body
+                mock_span.end.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_outlet_request_state_missing(mocker):
+    """Test outlet handles request without state attribute"""
+    filter_instance = mlflow.Filter()
+
+    body = {
+        "chat_id": "chat_123",
+        "messages": [
+            {"role": "user", "content": "Hello"},
+            {"role": "assistant", "content": "Hi"},
+        ],
+    }
+    meta = {}
+
+    await filter_instance.inlet(body, None, meta, None)
+
+    class MockRequest:
+        class headers:
+            @staticmethod
+            def get(header_name):
+                if header_name == "x-session-id":
+                    return "test-session"
+                if header_name == "user-agent":
+                    return "test-agent"
+                return None
+
+    request = MockRequest()
+
+    mock_span = MagicMock()
+    mock_span.end = MagicMock()
+
+    with patch("mlflow.start_span_no_context", return_value=mock_span):
+        with patch("mlflow.set_tracking_uri"):
+            with patch("mlflow.set_experiment"):
+                # Should not raise exception
+                result = await filter_instance.outlet(body, None, meta, request)
+                assert result == body
+
+
+@pytest.mark.asyncio
+async def test_outlet_request_state_no_mlflow_req_key(mocker):
+    """Test outlet handles request.state without mlflow_req_key"""
+    filter_instance = mlflow.Filter()
+
+    body = {
+        "chat_id": "chat_123",
+        "messages": [
+            {"role": "user", "content": "Hello"},
+            {"role": "assistant", "content": "Hi"},
+        ],
+    }
+    meta = {}
+
+    await filter_instance.inlet(body, None, meta, None)
+
+    class MockState:
+        pass  # No mlflow_req_key
+
+    class MockRequest:
+        def __init__(self):
+            self.state = MockState()
+
+        class headers:
+            @staticmethod
+            def get(header_name):
+                if header_name == "x-session-id":
+                    return "test-session"
+                if header_name == "user-agent":
+                    return "test-agent"
+                return None
+
+    request = MockRequest()
+
+    mock_span = MagicMock()
+    mock_span.end = MagicMock()
+
+    with patch("mlflow.start_span_no_context", return_value=mock_span):
+        with patch("mlflow.set_tracking_uri"):
+            with patch("mlflow.set_experiment"):
+                result = await filter_instance.outlet(body, None, meta, request)
+                assert result == body
