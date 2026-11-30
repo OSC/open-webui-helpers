@@ -4,10 +4,6 @@ from unittest.mock import AsyncMock, patch, MagicMock
 from fastapi import Request
 from filters import mlflow
 
-import os
-os.environ['MLFLOW_ASYNC_TRACE_LOGGING_RETRY_TIMEOUT'] = '1'
-
-
 # ==================== Helper Function Tests ====================
 
 
