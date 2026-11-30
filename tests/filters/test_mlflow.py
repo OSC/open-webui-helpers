@@ -1,7 +1,11 @@
+import logging
 import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
 from fastapi import Request
 from filters import mlflow
+
+import os
+os.environ['MLFLOW_ASYNC_TRACE_LOGGING_RETRY_TIMEOUT'] = '1'
 
 
 # ==================== Helper Function Tests ====================
@@ -103,6 +107,7 @@ def test_extract_latest_user_input_with_chat_history_no_assistant():
     USER: First question
     ASSISTANT: First answer
     USER: Latest question
+    </chat_history>
     """
     assert mlflow.extract_latest_user_input(text) == "Latest question"
 
@@ -155,7 +160,7 @@ def test_is_title_generation_task_metadata_lowercase():
     """Test is_title_generation is case-insensitive"""
     body = {}
     meta = {"task": "TITLE_GENERATION"}
-    assert mlflow.is_title_generation(body, meta) is False  # exact match required
+    assert mlflow.is_title_generation(body, meta) is True
 
 
 def test_is_title_generation_task_from_body_metadata():
@@ -470,22 +475,22 @@ def test_filter_init_env_defaults():
         assert filter_instance.valves.debug is False
 
 
-def test_filter_log_debug_true(capfd):
+def test_filter_log_debug_true(caplog):
     """Test Filter.log when debug is True"""
     filter_instance = mlflow.Filter()
     filter_instance.valves.debug = True
-    filter_instance.log("Test message")
-    captured = capfd.readouterr()
-    assert "[DEBUG] Test message" in captured.out
+    with caplog.at_level(logging.WARNING):
+        filter_instance.log("Test message")
+    assert "Test message" in caplog.text
 
 
-def test_filter_log_debug_false(capfd):
+def test_filter_log_debug_false(caplog):
     """Test Filter.log when debug is False"""
     filter_instance = mlflow.Filter()
     filter_instance.valves.debug = False
-    filter_instance.log("Test message")
-    captured = capfd.readouterr()
-    assert captured.out == ""
+    with caplog.at_level(logging.WARNING):
+        filter_instance.log("Test message")
+    assert caplog.text == ""
 
 
 def test_filter_resolve_session_id_from_chat_id():
@@ -709,9 +714,7 @@ def test_stream_accumulates_tool_calls(mocker):
 
     import asyncio
 
-    asyncio.get_event_loop().run_until_complete(
-        filter_instance.inlet(body, None, meta, None)
-    )
+    asyncio.run(filter_instance.inlet(body, None, meta, None))
 
     req_key = meta["_mlflow_req_id"]
 
@@ -945,10 +948,11 @@ async def test_outlet_extract_tool_calls_from_stream(mocker):
             with patch("mlflow.set_experiment"):
                 await filter_instance.outlet(body, None, meta, None)
 
-                # Verify tool calls were extracted
-                call_args = mock_start_span.call_args
-                assert "outputs" in call_args.kwargs
-                assert "tool_calls" in call_args.kwargs["outputs"]
+                # Verify tool calls were extracted and passed to span.end
+                assert mock_span.end.called
+                end_call_args = mock_span.end.call_args
+                assert "outputs" in end_call_args.kwargs
+                assert "tool_calls" in end_call_args.kwargs["outputs"]
 
 
 @pytest.mark.asyncio

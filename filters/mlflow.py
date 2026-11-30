@@ -5,6 +5,7 @@ description: A filter pipeline that uses MLflow for tracing multi-turn chat sess
 
 from typing import Any, Dict, List, Optional, Tuple
 import json
+import logging
 import os
 import re
 import time
@@ -52,7 +53,7 @@ def extract_latest_user_input(text: Optional[str]) -> str:
     if match:
         history = match.group(1)
         user_messages = re.findall(
-            r"USER:\s*(.*?)(?=\s*ASSISTANT:|\s*$)", history, re.DOTALL
+            r"USER:\s*(.*?)(?=\s*ASSISTANT:|\s*USER:|\Z)", history, re.DOTALL
         )
         if user_messages:
             return user_messages[-1].strip()
@@ -242,10 +243,11 @@ class Filter:
 
         self.pending_inlets: dict = {}
         self._mlflow_config: Optional[tuple] = None
+        self.logger = logging.getLogger(__name__)
 
     def log(self, message: str):
         if self.valves.debug:
-            print(f"[DEBUG] {message}", flush=True)
+            self.logger.warning(message)
 
     def _ensure_mlflow_configured(self):
         config = (
