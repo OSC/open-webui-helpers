@@ -448,16 +448,12 @@ def test_filter_init_default_values():
         {
             "MLFLOW_TRACKING_URI": "http://test:5000",
             "MLFLOW_EXPERIMENT_NAME": "test-experiment",
-            "MLFLOW_TRACKING_USERNAME": "testuser",
-            "MLFLOW_TRACKING_PASSWORD": "testpass",
             "DEBUG_MODE": "true",
         },
     ):
         filter_instance = mlflow.Filter()
         assert filter_instance.valves.mlflow_tracking_uri == "http://test:5000"
         assert filter_instance.valves.mlflow_experiment_name == "test-experiment"
-        assert filter_instance.valves.mlflow_serviceaccount == "testuser"
-        assert filter_instance.valves.mlflow_password == "testpass"
         assert filter_instance.valves.debug is True
         assert filter_instance.pending_inlets == {}
         assert filter_instance._mlflow_config is None
@@ -828,11 +824,12 @@ async def test_outlet_logs_trace_success(mocker):
     ) as mock_start_span:
         with patch("mlflow.set_tracking_uri"):
             with patch("mlflow.set_experiment"):
-                result = await filter_instance.outlet(body, None, meta, request)
+                with patch("builtins.open", mocker.mock_open(read_data="test-token")):
+                    result = await filter_instance.outlet(body, None, meta, request)
 
-                assert result == body
-                mock_start_span.assert_called_once()
-                mock_span.end.assert_called_once()
+                    assert result == body
+                    mock_start_span.assert_called_once()
+                    mock_span.end.assert_called_once()
 
 
 @pytest.mark.asyncio
@@ -880,12 +877,13 @@ async def test_outlet_calculates_latency(mocker):
     ) as mock_start_span:
         with patch("mlflow.set_tracking_uri"):
             with patch("mlflow.set_experiment"):
-                await filter_instance.outlet(body, None, meta, None)
+                with patch("builtins.open", mocker.mock_open(read_data="test-token")):
+                    await filter_instance.outlet(body, None, meta, None)
 
-                # Verify span was called with latency_ms attribute
-                call_args = mock_start_span.call_args
-                assert "attributes" in call_args.kwargs
-                assert "latency_ms" in call_args.kwargs["attributes"]
+                    # Verify span was called with latency_ms attribute
+                    call_args = mock_start_span.call_args
+                    assert "attributes" in call_args.kwargs
+                    assert "latency_ms" in call_args.kwargs["attributes"]
 
 
 @pytest.mark.asyncio
@@ -955,13 +953,14 @@ async def test_outlet_extract_tool_calls_from_stream(mocker):
     with patch("mlflow.start_span_no_context", return_value=mock_span):
         with patch("mlflow.set_tracking_uri"):
             with patch("mlflow.set_experiment"):
-                await filter_instance.outlet(body, None, meta, None)
+                with patch("builtins.open", mocker.mock_open(read_data="test-token")):
+                    await filter_instance.outlet(body, None, meta, None)
 
-                # Verify tool calls were extracted and passed to span.end
-                assert mock_span.end.called
-                end_call_args = mock_span.end.call_args
-                assert "outputs" in end_call_args.kwargs
-                assert "tool_calls" in end_call_args.kwargs["outputs"]
+                    # Verify tool calls were extracted and passed to span.end
+                    assert mock_span.end.called
+                    end_call_args = mock_span.end.call_args
+                    assert "outputs" in end_call_args.kwargs
+                    assert "tool_calls" in end_call_args.kwargs["outputs"]
 
 
 @pytest.mark.asyncio
@@ -1004,10 +1003,11 @@ async def test_outlet_handles_tool_exchanges(mocker):
     with patch("mlflow.start_span_no_context", return_value=mock_span):
         with patch("mlflow.set_tracking_uri"):
             with patch("mlflow.set_experiment"):
-                await filter_instance.outlet(body, None, meta, None)
+                with patch("builtins.open", mocker.mock_open(read_data="test-token")):
+                    await filter_instance.outlet(body, None, meta, None)
 
-                # Verify tool result span was created
-                assert mock_span.end.call_count >= 1  # Parent span + tool child spans
+                    # Verify tool result span was created
+                    assert mock_span.end.call_count >= 1  # Parent span + tool child spans
 
 
 # ==================== _ensure_mlflow_configured Tests ====================
@@ -1018,22 +1018,19 @@ def test_ensure_mlflow_configured_sets_env_and_tracking(mocker):
     filter_instance = mlflow.Filter()
     filter_instance.valves.mlflow_tracking_uri = "http://test:5000"
     filter_instance.valves.mlflow_experiment_name = "test-exp"
-    filter_instance.valves.mlflow_serviceaccount = "testuser"
-    filter_instance.valves.mlflow_password = "testpass"
 
     with patch("mlflow.set_tracking_uri") as mock_set_uri:
         with patch("mlflow.set_experiment") as mock_set_exp:
             with patch.dict("os.environ", {}, clear=False):
-                filter_instance._ensure_mlflow_configured()
+                with patch("builtins.open", mocker.mock_open(read_data="test-token")):
+                    filter_instance._ensure_mlflow_configured()
 
-                mock_set_uri.assert_called_once_with("http://test:5000")
-                mock_set_exp.assert_called_once_with("test-exp")
-                assert filter_instance._mlflow_config == (
-                    "http://test:5000",
-                    "test-exp",
-                    "testuser",
-                    "testpass",
-                )
+                    mock_set_uri.assert_called_once_with("http://test:5000")
+                    mock_set_exp.assert_called_once_with("test-exp")
+                    assert filter_instance._mlflow_config == (
+                        "http://test:5000",
+                        "test-exp",
+                    )
 
 
 def test_ensure_mlflow_configured_skips_if_already_configured(mocker):
@@ -1041,15 +1038,11 @@ def test_ensure_mlflow_configured_skips_if_already_configured(mocker):
     filter_instance = mlflow.Filter()
     filter_instance.valves.mlflow_tracking_uri = "http://test:5000"
     filter_instance.valves.mlflow_experiment_name = "test-exp"
-    filter_instance.valves.mlflow_serviceaccount = "testuser"
-    filter_instance.valves.mlflow_password = "testpass"
 
     # Pre-set config
     filter_instance._mlflow_config = (
         "http://test:5000",
         "test-exp",
-        "testuser",
-        "testpass",
     )
 
     with patch("mlflow.set_tracking_uri") as mock_set_uri:
@@ -1065,23 +1058,20 @@ def test_ensure_mlflow_configured_reconfigures_on_change(mocker):
     filter_instance = mlflow.Filter()
     filter_instance.valves.mlflow_tracking_uri = "http://test:5000"
     filter_instance.valves.mlflow_experiment_name = "test-exp"
-    filter_instance.valves.mlflow_serviceaccount = "testuser"
-    filter_instance.valves.mlflow_password = "testpass"
 
     # Pre-set different config
     filter_instance._mlflow_config = (
         "http://old:5000",
         "old-exp",
-        "olduser",
-        "oldpass",
     )
 
     with patch("mlflow.set_tracking_uri") as mock_set_uri:
         with patch("mlflow.set_experiment") as mock_set_exp:
-            filter_instance._ensure_mlflow_configured()
+            with patch("builtins.open", mocker.mock_open(read_data="test-token")):
+                filter_instance._ensure_mlflow_configured()
 
-            mock_set_uri.assert_called_once()
-            mock_set_exp.assert_called_once()
+                mock_set_uri.assert_called_once()
+                mock_set_exp.assert_called_once()
 
 
 def test_extract_tool_calls_no_choices():
@@ -1840,10 +1830,11 @@ async def test_outlet_gets_req_key_from_request_state(mocker):
     with patch("mlflow.start_span_no_context", return_value=mock_span):
         with patch("mlflow.set_tracking_uri"):
             with patch("mlflow.set_experiment"):
-                result = await filter_instance.outlet(body, None, meta, request)
+                with patch("builtins.open", mocker.mock_open(read_data="test-token")):
+                    result = await filter_instance.outlet(body, None, meta, request)
 
-                assert result == body
-                mock_span.end.assert_called_once()
+                    assert result == body
+                    mock_span.end.assert_called_once()
 
 
 @pytest.mark.asyncio
