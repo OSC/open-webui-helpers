@@ -1007,7 +1007,9 @@ async def test_outlet_handles_tool_exchanges(mocker):
                     await filter_instance.outlet(body, None, meta, None)
 
                     # Verify tool result span was created
-                    assert mock_span.end.call_count >= 1  # Parent span + tool child spans
+                    assert (
+                        mock_span.end.call_count >= 1
+                    )  # Parent span + tool child spans
 
 
 # ==================== _ensure_mlflow_configured Tests ====================
