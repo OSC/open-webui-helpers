@@ -225,8 +225,6 @@ class Filter:
         mlflow_tracking_uri: str = "http://localhost:5000"
         mlflow_experiment_name: str = "open-webui"
         debug: bool = False
-        mlflow_serviceaccount: str = "openwebui"
-        mlflow_password: str = "changeme"
 
     def __init__(self):
         self.type = "filter"
@@ -238,8 +236,6 @@ class Filter:
             ),
             debug=os.getenv("DEBUG_MODE", "false").lower() == "true",
             mlflow_experiment_name=os.getenv("MLFLOW_EXPERIMENT_NAME", "open-webui"),
-            mlflow_serviceaccount=os.getenv("MLFLOW_TRACKING_USERNAME", "openwebui"),
-            mlflow_password=os.getenv("MLFLOW_TRACKING_PASSWORD", "changeme"),
         )
 
         self.pending_inlets: dict = {}
@@ -254,14 +250,12 @@ class Filter:
         config = (
             self.valves.mlflow_tracking_uri,
             self.valves.mlflow_experiment_name,
-            self.valves.mlflow_serviceaccount,
-            self.valves.mlflow_password,
         )
         if self._mlflow_config == config:
             return
 
-        os.environ["MLFLOW_TRACKING_USERNAME"] = self.valves.mlflow_serviceaccount
-        os.environ["MLFLOW_TRACKING_PASSWORD"] = self.valves.mlflow_password
+        with open("/var/run/secrets/mlflow/token", "r") as f:
+            os.environ["MLFLOW_TRACKING_TOKEN"] = f.read().strip()
         mlflow.set_tracking_uri(self.valves.mlflow_tracking_uri)
         mlflow.set_experiment(self.valves.mlflow_experiment_name)
         self._mlflow_config = config
