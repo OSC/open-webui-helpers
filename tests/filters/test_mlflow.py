@@ -2446,7 +2446,7 @@ async def test_outlet_sets_reasoning_in_output(mocker):
     # Now call outlet with the same meta (which has _mlflow_req_id)
     with patch(
         "mlflow.start_span_no_context", return_value=mock_span
-    ) as mock_start_span:
+    ):
         with patch.object(filter_instance, "_ensure_mlflow_configured"):
             with patch("builtins.open", mocker.mock_open(read_data="test-token")):
                 await filter_instance.outlet(outlet_body, None, meta, None)
