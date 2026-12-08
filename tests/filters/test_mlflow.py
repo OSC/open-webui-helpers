@@ -2124,7 +2124,9 @@ def test_stream_capture_reasoning():
 
     asyncio.run(filter_instance.inlet(body, None, meta, None))
 
-    req_key = meta.get("_mlflow_req_id") or list(filter_instance.pending_inlets.keys())[0]
+    req_key = (
+        meta.get("_mlflow_req_id") or list(filter_instance.pending_inlets.keys())[0]
+    )
     inlet_data = filter_instance.pending_inlets.get(req_key, {})
     inlet_data["reasoning_start_ns"] = None
 
@@ -2207,7 +2209,9 @@ def test_outlet_uses_streamed_tool_calls():
         asyncio.run(filter_instance.inlet(body, None, meta, None))
 
         inlet_data = filter_instance.pending_inlets["req_123"]
-        inlet_data["streamed_tool_calls"] = {0: {"name": "search", "arguments": '{"q":"test"}'}}
+        inlet_data["streamed_tool_calls"] = {
+            0: {"name": "search", "arguments": '{"q":"test"}'}
+        }
 
         event = {"choices": [{"message": {"content": "Response"}}]}
         result = asyncio.run(filter_instance.outlet(event, None, meta, None))
@@ -2224,7 +2228,9 @@ def test_outlet_sets_reasoning_span_attributes():
         body = {
             "chat_id": "chat_123",
             "messages": [{"role": "user", "content": "Hello"}],
-            "choices": [{"message": {"content": "Response", "thinking": "Reasoning text"}}],
+            "choices": [
+                {"message": {"content": "Response", "thinking": "Reasoning text"}}
+            ],
         }
         meta = {"_mlflow_req_id": "req_123"}
 
@@ -2295,13 +2301,17 @@ async def test_outlet_sets_has_reasoning_tag(mocker):
     mock_span.end = MagicMock()
 
     # Now call outlet with the same meta (which has _mlflow_req_id)
-    with patch("mlflow.start_span_no_context", return_value=mock_span) as mock_start_span:
+    with patch(
+        "mlflow.start_span_no_context", return_value=mock_span
+    ) as mock_start_span:
         with patch.object(filter_instance, "_ensure_mlflow_configured"):
             with patch("builtins.open", mocker.mock_open(read_data="test-token")):
                 await filter_instance.outlet(outlet_body, None, meta, None)
 
                 # Verify start_span_no_context was called
-                assert mock_start_span.call_count >= 1, "start_span_no_context was not called"
+                assert (
+                    mock_start_span.call_count >= 1
+                ), "start_span_no_context was not called"
 
                 # Check the first call (main span) which should have tags
                 first_call = mock_start_span.call_args_list[0]
@@ -2341,7 +2351,9 @@ async def test_outlet_sets_reasoning_char_count(mocker):
     mock_span.end = MagicMock()
 
     # Now call outlet with the same meta (which has _mlflow_req_id)
-    with patch("mlflow.start_span_no_context", return_value=mock_span) as mock_start_span:
+    with patch(
+        "mlflow.start_span_no_context", return_value=mock_span
+    ) as mock_start_span:
         with patch.object(filter_instance, "_ensure_mlflow_configured"):
             with patch("builtins.open", mocker.mock_open(read_data="test-token")):
                 await filter_instance.outlet(outlet_body, None, meta, None)
@@ -2371,7 +2383,11 @@ async def test_outlet_sets_reasoning_tokens_attribute(mocker):
                 "role": "assistant",
                 "content": "Response",
                 "thinking": "Reasoning text",
-                "usage": {"prompt_tokens": 10, "completion_tokens": 20, "reasoning_tokens": 5},
+                "usage": {
+                    "prompt_tokens": 10,
+                    "completion_tokens": 20,
+                    "reasoning_tokens": 5,
+                },
             },
         ],
     }
@@ -2384,7 +2400,9 @@ async def test_outlet_sets_reasoning_tokens_attribute(mocker):
     mock_span.end = MagicMock()
 
     # Now call outlet with the same meta (which has _mlflow_req_id)
-    with patch("mlflow.start_span_no_context", return_value=mock_span) as mock_start_span:
+    with patch(
+        "mlflow.start_span_no_context", return_value=mock_span
+    ) as mock_start_span:
         with patch.object(filter_instance, "_ensure_mlflow_configured"):
             with patch("builtins.open", mocker.mock_open(read_data="test-token")):
                 await filter_instance.outlet(outlet_body, None, meta, None)
@@ -2426,7 +2444,9 @@ async def test_outlet_sets_reasoning_in_output(mocker):
     mock_span.end = MagicMock()
 
     # Now call outlet with the same meta (which has _mlflow_req_id)
-    with patch("mlflow.start_span_no_context", return_value=mock_span) as mock_start_span:
+    with patch(
+        "mlflow.start_span_no_context", return_value=mock_span
+    ) as mock_start_span:
         with patch.object(filter_instance, "_ensure_mlflow_configured"):
             with patch("builtins.open", mocker.mock_open(read_data="test-token")):
                 await filter_instance.outlet(outlet_body, None, meta, None)
@@ -2468,7 +2488,9 @@ async def test_outlet_creates_reasoning_span_with_duration(mocker):
     mock_span.end = MagicMock()
 
     # Now call outlet with the same meta (which has _mlflow_req_id)
-    with patch("mlflow.start_span_no_context", return_value=mock_span) as mock_start_span:
+    with patch(
+        "mlflow.start_span_no_context", return_value=mock_span
+    ) as mock_start_span:
         with patch.object(filter_instance, "_ensure_mlflow_configured"):
             with patch("builtins.open", mocker.mock_open(read_data="test-token")):
                 await filter_instance.outlet(outlet_body, None, meta, None)
@@ -2500,7 +2522,11 @@ async def test_outlet_creates_reasoning_span_with_tokens(mocker):
                 "role": "assistant",
                 "content": "Response",
                 "thinking": "Reasoning text",
-                "usage": {"prompt_tokens": 10, "completion_tokens": 20, "reasoning_tokens": 25},
+                "usage": {
+                    "prompt_tokens": 10,
+                    "completion_tokens": 20,
+                    "reasoning_tokens": 25,
+                },
             },
         ],
     }
@@ -2513,7 +2539,9 @@ async def test_outlet_creates_reasoning_span_with_tokens(mocker):
     mock_span.end = MagicMock()
 
     # Now call outlet with the same meta (which has _mlflow_req_id)
-    with patch("mlflow.start_span_no_context", return_value=mock_span) as mock_start_span:
+    with patch(
+        "mlflow.start_span_no_context", return_value=mock_span
+    ) as mock_start_span:
         with patch.object(filter_instance, "_ensure_mlflow_configured"):
             with patch("builtins.open", mocker.mock_open(read_data="test-token")):
                 await filter_instance.outlet(outlet_body, None, meta, None)
@@ -2521,7 +2549,9 @@ async def test_outlet_creates_reasoning_span_with_tokens(mocker):
                 # Verify reasoning span was created with reasoning_tokens
                 assert mock_start_span.call_count >= 2
                 reasoning_span_call = mock_start_span.call_args_list[1]
-                assert reasoning_span_call.kwargs["attributes"]["reasoning_tokens"] == 25
+                assert (
+                    reasoning_span_call.kwargs["attributes"]["reasoning_tokens"] == 25
+                )
 
 
 @pytest.mark.asyncio
@@ -2533,7 +2563,7 @@ async def test_outlet_reasoning_span_uses_reasoning_end_ns(mocker):
     # Use a very large reasoning_end_ns to ensure it's greater than r_start
     # This triggers line 816: r_end = min(end_time_ns, max(r_start, reasoning_end_ns))
     large_end_ns = 9223372036854775807  # Max int64
-    
+
     inlet_body = {
         "chat_id": "chat_123",
         "messages": [
@@ -2555,7 +2585,7 @@ async def test_outlet_reasoning_span_uses_reasoning_end_ns(mocker):
 
     # Call inlet first to store the data
     await filter_instance.inlet(inlet_body, None, meta, None)
-    
+
     # Manually set reasoning_end_ns in pending_inlets (simulating stream method behavior)
     req_key = meta.get("_mlflow_req_id")
     if req_key:
@@ -2565,7 +2595,9 @@ async def test_outlet_reasoning_span_uses_reasoning_end_ns(mocker):
     mock_span.end = MagicMock()
 
     # Now call outlet with the same meta (which has _mlflow_req_id)
-    with patch("mlflow.start_span_no_context", return_value=mock_span) as mock_start_span:
+    with patch(
+        "mlflow.start_span_no_context", return_value=mock_span
+    ) as mock_start_span:
         with patch.object(filter_instance, "_ensure_mlflow_configured"):
             with patch("builtins.open", mocker.mock_open(read_data="test-token")):
                 await filter_instance.outlet(outlet_body, None, meta, None)
