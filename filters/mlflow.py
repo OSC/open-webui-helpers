@@ -156,7 +156,11 @@ def split_reasoning_and_content(text: str) -> Tuple[str, str, Optional[float]]:
 
         cleaned_text = pattern.sub(_collect_tag, cleaned_text)
 
-    return "\n\n".join(reasoning_blocks).strip(), cleaned_text.strip(), details_duration_ms
+    return (
+        "\n\n".join(reasoning_blocks).strip(),
+        cleaned_text.strip(),
+        details_duration_ms,
+    )
 
 
 def extract_structured_reasoning(
