@@ -1049,10 +1049,11 @@ def test_ensure_mlflow_configured_skips_if_already_configured(mocker):
 
     with patch("mlflow.set_tracking_uri") as mock_set_uri:
         with patch("mlflow.set_experiment") as mock_set_exp:
-            filter_instance._ensure_mlflow_configured()
+            with patch("builtins.open", mocker.mock_open(read_data="test-token")):
+                filter_instance._ensure_mlflow_configured()
 
-            mock_set_uri.assert_not_called()
-            mock_set_exp.assert_not_called()
+                mock_set_uri.assert_not_called()
+                mock_set_exp.assert_not_called()
 
 
 def test_ensure_mlflow_configured_reconfigures_on_change(mocker):
