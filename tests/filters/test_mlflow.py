@@ -2143,7 +2143,7 @@ def test_stream_capture_reasoning():
 
 def test_outlet_calculates_reasoning_latency():
     """Test outlet calculates reasoning latency from timestamps"""
-    with patch.object(mlflow.Filter, "log") as mock_log:
+    with patch.object(mlflow.Filter, "log"):
         filter_instance = mlflow.Filter()
 
         body = {
@@ -2169,7 +2169,7 @@ def test_outlet_calculates_reasoning_latency():
 
 def test_outlet_uses_details_duration_when_no_latency():
     """Test outlet uses details_duration_ms when no reasoning timestamps"""
-    with patch.object(mlflow.Filter, "log") as mock_log:
+    with patch.object(mlflow.Filter, "log"):
         filter_instance = mlflow.Filter()
 
         body = {
@@ -2194,7 +2194,7 @@ def test_outlet_uses_details_duration_when_no_latency():
 
 def test_outlet_uses_streamed_tool_calls():
     """Test outlet uses streamed tool calls when no tool calls in messages"""
-    with patch.object(mlflow.Filter, "log") as mock_log:
+    with patch.object(mlflow.Filter, "log"):
         filter_instance = mlflow.Filter()
 
         body = {
@@ -2221,7 +2221,7 @@ def test_outlet_uses_streamed_tool_calls():
 
 def test_outlet_sets_reasoning_span_attributes():
     """Test outlet sets reasoning span attributes when log_reasoning_span enabled"""
-    with patch.object(mlflow.Filter, "log") as mock_log:
+    with patch.object(mlflow.Filter, "log"):
         filter_instance = mlflow.Filter()
         filter_instance.valves.log_reasoning_span = True
 
