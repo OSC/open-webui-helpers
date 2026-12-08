@@ -251,11 +251,11 @@ class Filter:
             self.valves.mlflow_tracking_uri,
             self.valves.mlflow_experiment_name,
         )
+        with open("/var/run/secrets/mlflow/token", "r") as f:
+            os.environ["MLFLOW_TRACKING_TOKEN"] = f.read().strip()
         if self._mlflow_config == config:
             return
 
-        with open("/var/run/secrets/mlflow/token", "r") as f:
-            os.environ["MLFLOW_TRACKING_TOKEN"] = f.read().strip()
         mlflow.set_tracking_uri(self.valves.mlflow_tracking_uri)
         mlflow.set_experiment(self.valves.mlflow_experiment_name)
         self._mlflow_config = config
