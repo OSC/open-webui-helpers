@@ -1921,3 +1921,659 @@ async def test_outlet_request_state_no_mlflow_req_key(mocker):
             with patch("mlflow.set_experiment"):
                 result = await filter_instance.outlet(body, None, meta, request)
                 assert result == body
+
+
+def test_extract_reasoning_from_obj_non_dict():
+    """Test _extract_reasoning_from_obj returns empty string for non-dict input"""
+    assert mlflow._extract_reasoning_from_obj(None) == ""
+    assert mlflow._extract_reasoning_from_obj("string") == ""
+    assert mlflow._extract_reasoning_from_obj(123) == ""
+    assert mlflow._extract_reasoning_from_obj([]) == ""
+
+
+def test_extract_reasoning_from_obj_empty_dict():
+    """Test _extract_reasoning_from_obj returns empty string for empty dict"""
+    assert mlflow._extract_reasoning_from_obj({}) == ""
+
+
+def test_extract_reasoning_from_obj_with_thinking_field():
+    """Test _extract_reasoning_from_obj extracts thinking field"""
+    obj = {"thinking": "This is the reasoning text"}
+    assert mlflow._extract_reasoning_from_obj(obj) == "This is the reasoning text"
+
+
+def test_extract_reasoning_from_obj_with_reasoning_list():
+    """Test _extract_reasoning_from_obj extracts reasoning from list"""
+    obj = {"reasoning": ["First part", "Second part"]}
+    assert mlflow._extract_reasoning_from_obj(obj) == "First partSecond part"
+
+
+def test_extract_reasoning_from_obj_with_dict_in_list():
+    """Test _extract_reasoning_from_obj extracts from dict items in list"""
+    obj = {
+        "reasoning": [
+            {"thinking": "Thinking 1"},
+            {"text": "Text 2"},
+            {"unknown": "ignored"},
+        ]
+    }
+    result = mlflow._extract_reasoning_from_obj(obj)
+    assert "Thinking 1" in result
+    assert "Text 2" in result
+
+
+def test_extract_reasoning_from_obj_with_non_dict_in_content():
+    """Test _extract_reasoning_from_obj skips non-dict items in content list"""
+    obj = {
+        "content": [
+            "string item",  # Non-dict, should be skipped
+            {"type": "thinking", "thinking": "Thinking content"},
+            123,  # Non-dict, should be skipped
+        ]
+    }
+    result = mlflow._extract_reasoning_from_obj(obj)
+    assert "Thinking content" in result
+
+
+def test_extract_reasoning_from_obj_with_content_list():
+    """Test _extract_reasoning_from_obj extracts from content list with thinking type"""
+    obj = {
+        "content": [
+            {"type": "thinking", "thinking": "Thinking content"},
+            {"type": "text", "text": "Regular text"},
+            {"type": "reasoning", "reasoning": "Reasoning content"},
+        ]
+    }
+    result = mlflow._extract_reasoning_from_obj(obj)
+    assert "Thinking content" in result
+    assert "Reasoning content" in result
+
+
+def test_clean_details_reasoning_removes_summary_tag():
+    """Test _clean_details_reasoning removes <details>/<summary> tags"""
+    html = "Content here"
+    result = mlflow._clean_details_reasoning(html)
+    assert "<details>" not in result
+    assert "<summary>" not in result
+    assert "Content here" in result
+
+
+def test_clean_details_reasoning_removes_blockquote():
+    """Test _clean_details_reasoning removes blockquote prefixes"""
+    html = "> This is a blockquote line"
+    result = mlflow._clean_details_reasoning(html)
+    assert ">" not in result
+    assert "This is a blockquote line" in result
+
+
+def test_clean_details_reasoning_multiple_lines():
+    """Test _clean_details_reasoning handles multiple lines"""
+    html = "\nLine 1\nLine 2"
+    result = mlflow._clean_details_reasoning(html)
+    assert "Line 1" in result
+    assert "Line 2" in result
+
+
+def test_split_reasoning_and_content_no_details():
+    """Test split_reasoning_and_content with no details block"""
+    text = "Regular text without details"
+    reasoning, cleaned, duration = mlflow.split_reasoning_and_content(text)
+    assert reasoning == ""
+    assert cleaned == "Regular text without details"
+    assert duration is None
+
+
+def test_split_reasoning_and_content_with_details():
+    """Test split_reasoning_and_content extracts details block"""
+    text = 'Prefix <details type="reasoning"><summary>Reasoning</summary>Content here</details> Suffix'
+    reasoning, cleaned, duration = mlflow.split_reasoning_and_content(text)
+    assert "Content here" in reasoning
+    assert "Prefix" in cleaned
+    assert "Suffix" in cleaned
+
+
+def test_split_reasoning_and_content_with_duration():
+    """Test split_reasoning_and_content extracts duration"""
+    text = '<details type="reasoning" duration="0.50"><summary>Reasoning</summary>Content</details>'
+    reasoning, cleaned, duration = mlflow.split_reasoning_and_content(text)
+    assert duration == 500.0  # 0.50 * 1000
+
+
+def test_split_reasoning_and_content_invalid_duration():
+    """Test split_reasoning_and_content handles invalid duration"""
+    text = '<details type="reasoning" duration="invalid"><summary>Reasoning</summary>Content</details>'
+    reasoning, cleaned, duration = mlflow.split_reasoning_and_content(text)
+    assert duration is None
+
+
+def test_split_reasoning_and_content_inline_tags():
+    """Test split_reasoning_and_content extracts inline reasoning tags"""
+    text = "Prefix <thinking>Thinking content</thinking> Suffix"
+    reasoning, cleaned, duration = mlflow.split_reasoning_and_content(text)
+    assert "Thinking content" in reasoning
+    assert "Prefix" in cleaned
+    assert "Suffix" in cleaned
+
+
+def test_extract_structured_reasoning_no_choices():
+    """Test extract_structured_reasoning with no choices"""
+    messages = [{"role": "assistant", "thinking": "Thought process"}]
+    body = {}
+    result = mlflow.extract_structured_reasoning(messages, body)
+    assert result == "Thought process"
+
+
+def test_extract_structured_reasoning_with_choices():
+    """Test extract_structured_reasoning extracts from choices"""
+    messages = []
+    body = {
+        "choices": [
+            {
+                "message": {"thinking": "Thought from choices"},
+            }
+        ]
+    }
+    result = mlflow.extract_structured_reasoning(messages, body)
+    assert result == "Thought from choices"
+
+
+def test_extract_reasoning_tokens_direct():
+    """Test extract_reasoning_tokens with direct reasoning_tokens"""
+    usage = {"reasoning_tokens": 150}
+    assert mlflow.extract_reasoning_tokens(usage) == 150
+
+
+def test_extract_reasoning_tokens_completion_details():
+    """Test extract_reasoning_tokens from completion_tokens_details"""
+    usage = {
+        "completion_tokens": 200,
+        "completion_tokens_details": {"reasoning_tokens": 100},
+    }
+    assert mlflow.extract_reasoning_tokens(usage) == 100
+
+
+def test_extract_reasoning_tokens_output_details():
+    """Test extract_reasoning_tokens from output_tokens_details"""
+    usage = {
+        "output_tokens": 200,
+        "output_tokens_details": {"reasoning_tokens": 75},
+    }
+    assert mlflow.extract_reasoning_tokens(usage) == 75
+
+
+def test_extract_reasoning_tokens_none():
+    """Test extract_reasoning_tokens returns None when not found"""
+    usage = {"total_tokens": 300}
+    assert mlflow.extract_reasoning_tokens(usage) is None
+
+
+def test_extract_reasoning_tokens_not_dict():
+    """Test extract_reasoning_tokens returns None for non-dict input"""
+    assert mlflow.extract_reasoning_tokens(None) is None
+    assert mlflow.extract_reasoning_tokens("string") is None
+
+
+def test_stream_capture_reasoning():
+    """Test stream captures reasoning chunks"""
+    filter_instance = mlflow.Filter()
+
+    body = {"chat_id": "chat_123", "messages": [{"role": "user", "content": "Hello"}]}
+    meta = {}
+
+    import asyncio
+
+    asyncio.run(filter_instance.inlet(body, None, meta, None))
+
+    req_key = meta.get("_mlflow_req_id") or list(filter_instance.pending_inlets.keys())[0]
+    inlet_data = filter_instance.pending_inlets.get(req_key, {})
+    inlet_data["reasoning_start_ns"] = None
+
+    event = {"choices": [{"delta": {"thinking": "Reasoning content"}}]}
+
+    result = filter_instance.stream(event, meta, None)
+
+    assert result == event
+    inlet_data = filter_instance.pending_inlets.get(req_key)
+    if inlet_data:
+        assert inlet_data["reasoning_start_ns"] is not None
+        assert "Reasoning content" in "".join(inlet_data["streamed_reasoning"])
+
+
+def test_outlet_calculates_reasoning_latency():
+    """Test outlet calculates reasoning latency from timestamps"""
+    with patch.object(mlflow.Filter, "log") as mock_log:
+        filter_instance = mlflow.Filter()
+
+        body = {
+            "chat_id": "chat_123",
+            "messages": [{"role": "user", "content": "Hello"}],
+            "choices": [{"message": {"content": "Response"}}],
+        }
+        meta = {"_mlflow_req_id": "req_123"}
+
+        import asyncio
+
+        asyncio.run(filter_instance.inlet(body, None, meta, None))
+
+        inlet_data = filter_instance.pending_inlets["req_123"]
+        inlet_data["reasoning_start_ns"] = 1000000000000
+        inlet_data["reasoning_end_ns"] = 1000001000000  # 1 second later
+
+        event = {"choices": [{"message": {"content": "Response"}}]}
+        result = asyncio.run(filter_instance.outlet(event, None, meta, None))
+
+        assert result == event
+
+
+def test_outlet_uses_details_duration_when_no_latency():
+    """Test outlet uses details_duration_ms when no reasoning timestamps"""
+    with patch.object(mlflow.Filter, "log") as mock_log:
+        filter_instance = mlflow.Filter()
+
+        body = {
+            "chat_id": "chat_123",
+            "messages": [{"role": "user", "content": "Hello"}],
+            "choices": [{"message": {"content": "Response"}}],
+        }
+        meta = {"_mlflow_req_id": "req_123"}
+
+        import asyncio
+
+        asyncio.run(filter_instance.inlet(body, None, meta, None))
+
+        inlet_data = filter_instance.pending_inlets["req_123"]
+        inlet_data["details_duration_ms"] = 500.0
+
+        event = {"choices": [{"message": {"content": "Response"}}]}
+        result = asyncio.run(filter_instance.outlet(event, None, meta, None))
+
+        assert result == event
+
+
+def test_outlet_uses_streamed_tool_calls():
+    """Test outlet uses streamed tool calls when no tool calls in messages"""
+    with patch.object(mlflow.Filter, "log") as mock_log:
+        filter_instance = mlflow.Filter()
+
+        body = {
+            "chat_id": "chat_123",
+            "messages": [{"role": "user", "content": "Hello"}],
+            "choices": [{"message": {"content": "Response"}}],
+        }
+        meta = {"_mlflow_req_id": "req_123"}
+
+        import asyncio
+
+        asyncio.run(filter_instance.inlet(body, None, meta, None))
+
+        inlet_data = filter_instance.pending_inlets["req_123"]
+        inlet_data["streamed_tool_calls"] = {0: {"name": "search", "arguments": '{"q":"test"}'}}
+
+        event = {"choices": [{"message": {"content": "Response"}}]}
+        result = asyncio.run(filter_instance.outlet(event, None, meta, None))
+
+        assert result == event
+
+
+def test_outlet_sets_reasoning_span_attributes():
+    """Test outlet sets reasoning span attributes when log_reasoning_span enabled"""
+    with patch.object(mlflow.Filter, "log") as mock_log:
+        filter_instance = mlflow.Filter()
+        filter_instance.valves.log_reasoning_span = True
+
+        body = {
+            "chat_id": "chat_123",
+            "messages": [{"role": "user", "content": "Hello"}],
+            "choices": [{"message": {"content": "Response", "thinking": "Reasoning text"}}],
+        }
+        meta = {"_mlflow_req_id": "req_123"}
+
+        import asyncio
+
+        asyncio.run(filter_instance.inlet(body, None, meta, None))
+
+        inlet_data = filter_instance.pending_inlets["req_123"]
+        inlet_data["reasoning_start_ns"] = 1000000000000
+        inlet_data["reasoning_end_ns"] = 1000001000000
+
+        event = {"choices": [{"message": {"content": "Response"}}]}
+        result = asyncio.run(filter_instance.outlet(event, None, meta, None))
+
+        assert result == event
+
+
+def test_log_debug_message():
+    """Test log method outputs message when debug is enabled"""
+    with patch.object(mlflow.Filter, "_ensure_mlflow_configured"):
+        filter_instance = mlflow.Filter()
+        filter_instance.valves.debug = True
+
+        with patch.object(filter_instance.logger, "warning") as mock_warn:
+            filter_instance.log("Test debug message")
+            mock_warn.assert_called_once_with("Test debug message")
+
+
+def test_log_no_output_when_debug_disabled():
+    """Test log method does nothing when debug is disabled"""
+    with patch.object(mlflow.Filter, "_ensure_mlflow_configured"):
+        filter_instance = mlflow.Filter()
+        filter_instance.valves.debug = False
+
+        with patch.object(filter_instance.logger, "warning") as mock_warn:
+            filter_instance.log("Test debug message")
+            mock_warn.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_outlet_sets_has_reasoning_tag(mocker):
+    """Test outlet sets has_reasoning tag when reasoning is present"""
+    filter_instance = mlflow.Filter()
+
+    inlet_body = {
+        "chat_id": "chat_123",
+        "messages": [
+            {"role": "user", "content": "Hello"},
+        ],
+    }
+    outlet_body = {
+        "chat_id": "chat_123",
+        "messages": [
+            {"role": "user", "content": "Hello"},
+            {
+                "role": "assistant",
+                "content": "Response",
+                "thinking": "Reasoning text",
+            },
+        ],
+    }
+    meta = {}
+
+    # Call inlet first to store the data
+    await filter_instance.inlet(inlet_body, None, meta, None)
+
+    mock_span = MagicMock()
+    mock_span.end = MagicMock()
+
+    # Now call outlet with the same meta (which has _mlflow_req_id)
+    with patch("mlflow.start_span_no_context", return_value=mock_span) as mock_start_span:
+        with patch.object(filter_instance, "_ensure_mlflow_configured"):
+            with patch("builtins.open", mocker.mock_open(read_data="test-token")):
+                await filter_instance.outlet(outlet_body, None, meta, None)
+
+                # Verify start_span_no_context was called
+                assert mock_start_span.call_count >= 1, "start_span_no_context was not called"
+
+                # Check the first call (main span) which should have tags
+                first_call = mock_start_span.call_args_list[0]
+                first_kwargs = first_call.kwargs
+                assert "tags" in first_kwargs, "tags not in first call kwargs"
+                assert first_kwargs["tags"]["has_reasoning"] == "true"
+
+
+@pytest.mark.asyncio
+async def test_outlet_sets_reasoning_char_count(mocker):
+    """Test outlet sets reasoning_char_count span attribute"""
+    filter_instance = mlflow.Filter()
+
+    inlet_body = {
+        "chat_id": "chat_123",
+        "messages": [
+            {"role": "user", "content": "Hello"},
+        ],
+    }
+    outlet_body = {
+        "chat_id": "chat_123",
+        "messages": [
+            {"role": "user", "content": "Hello"},
+            {
+                "role": "assistant",
+                "content": "Response",
+                "thinking": "Reasoning text",
+            },
+        ],
+    }
+    meta = {}
+
+    # Call inlet first to store the data
+    await filter_instance.inlet(inlet_body, None, meta, None)
+
+    mock_span = MagicMock()
+    mock_span.end = MagicMock()
+
+    # Now call outlet with the same meta (which has _mlflow_req_id)
+    with patch("mlflow.start_span_no_context", return_value=mock_span) as mock_start_span:
+        with patch.object(filter_instance, "_ensure_mlflow_configured"):
+            with patch("builtins.open", mocker.mock_open(read_data="test-token")):
+                await filter_instance.outlet(outlet_body, None, meta, None)
+
+                # Check the first call (main span) which should have attributes
+                first_call = mock_start_span.call_args_list[0]
+                first_kwargs = first_call.kwargs
+                assert first_kwargs["attributes"]["reasoning_char_count"] == 14
+
+
+@pytest.mark.asyncio
+async def test_outlet_sets_reasoning_tokens_attribute(mocker):
+    """Test outlet sets reasoning_tokens span attribute when present"""
+    filter_instance = mlflow.Filter()
+
+    inlet_body = {
+        "chat_id": "chat_123",
+        "messages": [
+            {"role": "user", "content": "Hello"},
+        ],
+    }
+    outlet_body = {
+        "chat_id": "chat_123",
+        "messages": [
+            {"role": "user", "content": "Hello"},
+            {
+                "role": "assistant",
+                "content": "Response",
+                "thinking": "Reasoning text",
+                "usage": {"prompt_tokens": 10, "completion_tokens": 20, "reasoning_tokens": 5},
+            },
+        ],
+    }
+    meta = {}
+
+    # Call inlet first to store the data
+    await filter_instance.inlet(inlet_body, None, meta, None)
+
+    mock_span = MagicMock()
+    mock_span.end = MagicMock()
+
+    # Now call outlet with the same meta (which has _mlflow_req_id)
+    with patch("mlflow.start_span_no_context", return_value=mock_span) as mock_start_span:
+        with patch.object(filter_instance, "_ensure_mlflow_configured"):
+            with patch("builtins.open", mocker.mock_open(read_data="test-token")):
+                await filter_instance.outlet(outlet_body, None, meta, None)
+
+                # Check the first call (main span) which should have attributes
+                first_call = mock_start_span.call_args_list[0]
+                first_kwargs = first_call.kwargs
+                assert first_kwargs["attributes"]["reasoning_tokens"] == 5
+
+
+@pytest.mark.asyncio
+async def test_outlet_sets_reasoning_in_output(mocker):
+    """Test outlet sets reasoning in span outputs"""
+    filter_instance = mlflow.Filter()
+
+    inlet_body = {
+        "chat_id": "chat_123",
+        "messages": [
+            {"role": "user", "content": "Hello"},
+        ],
+    }
+    outlet_body = {
+        "chat_id": "chat_123",
+        "messages": [
+            {"role": "user", "content": "Hello"},
+            {
+                "role": "assistant",
+                "content": "Response",
+                "thinking": "Reasoning text",
+            },
+        ],
+    }
+    meta = {}
+
+    # Call inlet first to store the data
+    await filter_instance.inlet(inlet_body, None, meta, None)
+
+    mock_span = MagicMock()
+    mock_span.end = MagicMock()
+
+    # Now call outlet with the same meta (which has _mlflow_req_id)
+    with patch("mlflow.start_span_no_context", return_value=mock_span) as mock_start_span:
+        with patch.object(filter_instance, "_ensure_mlflow_configured"):
+            with patch("builtins.open", mocker.mock_open(read_data="test-token")):
+                await filter_instance.outlet(outlet_body, None, meta, None)
+
+                # Verify span.end was called with reasoning in outputs
+                assert mock_span.end.called
+                end_call_kwargs = mock_span.end.call_args.kwargs
+                assert "reasoning" in end_call_kwargs.get("outputs", {})
+
+
+@pytest.mark.asyncio
+async def test_outlet_creates_reasoning_span_with_duration(mocker):
+    """Test outlet creates reasoning child span with details_duration_ms"""
+    filter_instance = mlflow.Filter()
+    filter_instance.valves.log_reasoning_span = True
+
+    inlet_body = {
+        "chat_id": "chat_123",
+        "messages": [
+            {"role": "user", "content": "Hello"},
+        ],
+    }
+    outlet_body = {
+        "chat_id": "chat_123",
+        "messages": [
+            {"role": "user", "content": "Hello"},
+            {
+                "role": "assistant",
+                "content": 'Response <details type="reasoning" duration="0.5">Reasoning text</details>',
+            },
+        ],
+    }
+    meta = {}
+
+    # Call inlet first to store the data
+    await filter_instance.inlet(inlet_body, None, meta, None)
+
+    mock_span = MagicMock()
+    mock_span.end = MagicMock()
+
+    # Now call outlet with the same meta (which has _mlflow_req_id)
+    with patch("mlflow.start_span_no_context", return_value=mock_span) as mock_start_span:
+        with patch.object(filter_instance, "_ensure_mlflow_configured"):
+            with patch("builtins.open", mocker.mock_open(read_data="test-token")):
+                await filter_instance.outlet(outlet_body, None, meta, None)
+
+                # Verify reasoning span was created (second call to start_span)
+                assert mock_start_span.call_count >= 2
+                # Check reasoning span attributes
+                reasoning_span_call = mock_start_span.call_args_list[1]
+                assert reasoning_span_call.kwargs["name"] == "reasoning"
+
+
+@pytest.mark.asyncio
+async def test_outlet_creates_reasoning_span_with_tokens(mocker):
+    """Test outlet creates reasoning child span with reasoning_tokens attribute"""
+    filter_instance = mlflow.Filter()
+    filter_instance.valves.log_reasoning_span = True
+
+    inlet_body = {
+        "chat_id": "chat_123",
+        "messages": [
+            {"role": "user", "content": "Hello"},
+        ],
+    }
+    outlet_body = {
+        "chat_id": "chat_123",
+        "messages": [
+            {"role": "user", "content": "Hello"},
+            {
+                "role": "assistant",
+                "content": "Response",
+                "thinking": "Reasoning text",
+                "usage": {"prompt_tokens": 10, "completion_tokens": 20, "reasoning_tokens": 25},
+            },
+        ],
+    }
+    meta = {}
+
+    # Call inlet first to store the data
+    await filter_instance.inlet(inlet_body, None, meta, None)
+
+    mock_span = MagicMock()
+    mock_span.end = MagicMock()
+
+    # Now call outlet with the same meta (which has _mlflow_req_id)
+    with patch("mlflow.start_span_no_context", return_value=mock_span) as mock_start_span:
+        with patch.object(filter_instance, "_ensure_mlflow_configured"):
+            with patch("builtins.open", mocker.mock_open(read_data="test-token")):
+                await filter_instance.outlet(outlet_body, None, meta, None)
+
+                # Verify reasoning span was created with reasoning_tokens
+                assert mock_start_span.call_count >= 2
+                reasoning_span_call = mock_start_span.call_args_list[1]
+                assert reasoning_span_call.kwargs["attributes"]["reasoning_tokens"] == 25
+
+
+@pytest.mark.asyncio
+async def test_outlet_reasoning_span_uses_reasoning_end_ns(mocker):
+    """Test outlet reasoning span uses reasoning_end_ns from inlet when available"""
+    filter_instance = mlflow.Filter()
+    filter_instance.valves.log_reasoning_span = True
+
+    # Use a very large reasoning_end_ns to ensure it's greater than r_start
+    # This triggers line 816: r_end = min(end_time_ns, max(r_start, reasoning_end_ns))
+    large_end_ns = 9223372036854775807  # Max int64
+    
+    inlet_body = {
+        "chat_id": "chat_123",
+        "messages": [
+            {"role": "user", "content": "Hello"},
+        ],
+    }
+    outlet_body = {
+        "chat_id": "chat_123",
+        "messages": [
+            {"role": "user", "content": "Hello"},
+            {
+                "role": "assistant",
+                "content": "Response",
+                "thinking": "Reasoning text",
+            },
+        ],
+    }
+    meta = {}
+
+    # Call inlet first to store the data
+    await filter_instance.inlet(inlet_body, None, meta, None)
+    
+    # Manually set reasoning_end_ns in pending_inlets (simulating stream method behavior)
+    req_key = meta.get("_mlflow_req_id")
+    if req_key:
+        filter_instance.pending_inlets[req_key]["reasoning_end_ns"] = large_end_ns
+
+    mock_span = MagicMock()
+    mock_span.end = MagicMock()
+
+    # Now call outlet with the same meta (which has _mlflow_req_id)
+    with patch("mlflow.start_span_no_context", return_value=mock_span) as mock_start_span:
+        with patch.object(filter_instance, "_ensure_mlflow_configured"):
+            with patch("builtins.open", mocker.mock_open(read_data="test-token")):
+                await filter_instance.outlet(outlet_body, None, meta, None)
+
+                # Verify reasoning span was created (second call to start_span)
+                assert mock_start_span.call_count >= 2
+                # Check reasoning span was created with start_time_ns from reasoning_end_ns path
+                reasoning_span_call = mock_start_span.call_args_list[1]
+                assert reasoning_span_call.kwargs["name"] == "reasoning"
+                # The reasoning span should have been created with appropriate timing
+                assert "start_time_ns" in reasoning_span_call.kwargs

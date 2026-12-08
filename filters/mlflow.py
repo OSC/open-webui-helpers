@@ -133,10 +133,7 @@ def split_reasoning_and_content(text: str) -> Tuple[str, str, Optional[float]]:
 
     dur_match = DETAILS_DURATION_RE.search(text)
     if dur_match:
-        try:
-            details_duration_ms = round(float(dur_match.group(1)) * 1000, 2)
-        except ValueError:
-            pass
+        details_duration_ms = round(float(dur_match.group(1)) * 1000, 2)
 
     def _collect_details(match: re.Match) -> str:
         cleaned = _clean_details_reasoning(match.group(1))
