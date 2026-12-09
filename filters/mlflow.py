@@ -379,8 +379,8 @@ class Filter:
     class Valves(BaseModel):
         pipelines: List[str] = []
         priority: int = 0
-        mlflow_tracking_uri: str = "http://localhost:5000"
-        mlflow_experiment_name: str = "open-webui"
+        mlflow_tracking_uri: str = "http://mlflow.mlflow.svc.cluster.local"
+        mlflow_experiment_name: str = "openwebui-tracking"
         log_reasoning_span: bool = True
         debug: bool = False
 
@@ -393,7 +393,9 @@ class Filter:
                 "MLFLOW_TRACKING_URI", "http://mlflow.mlflow.svc.cluster.local"
             ),
             debug=os.getenv("DEBUG_MODE", "false").lower() == "true",
-            mlflow_experiment_name=os.getenv("MLFLOW_EXPERIMENT_NAME", "open-webui"),
+            mlflow_experiment_name=os.getenv(
+                "MLFLOW_EXPERIMENT_NAME", "openwebui-tracking"
+            ),
         )
 
         self.pending_inlets: dict = {}
