@@ -379,24 +379,19 @@ class Filter:
     class Valves(BaseModel):
         pipelines: List[str] = []
         priority: int = 0
-        mlflow_tracking_uri: str = "http://mlflow.mlflow.svc.cluster.local"
-        mlflow_experiment_name: str = "openwebui-tracking"
+        mlflow_tracking_uri: str = os.getenv(
+            "MLFLOW_TRACKING_URI", "http://mlflow.mlflow.svc.cluster.local"
+        )
+        mlflow_experiment_name: str = os.getenv(
+            "MLFLOW_EXPERIMENT_NAME", "openwebui-tracking"
+        )
         log_reasoning_span: bool = True
-        debug: bool = False
+        debug: bool = os.getenv("DEBUG_MODE", "false").lower() == "true"
 
     def __init__(self):
         self.type = "filter"
         self.name = "MLflow Filter"
-
-        self.valves = self.Valves(
-            mlflow_tracking_uri=os.getenv(
-                "MLFLOW_TRACKING_URI", "http://mlflow.mlflow.svc.cluster.local"
-            ),
-            debug=os.getenv("DEBUG_MODE", "false").lower() == "true",
-            mlflow_experiment_name=os.getenv(
-                "MLFLOW_EXPERIMENT_NAME", "openwebui-tracking"
-            ),
-        )
+        self.valves = self.Valves()
 
         self.pending_inlets: dict = {}
         self._mlflow_config: Optional[tuple] = None
