@@ -390,7 +390,7 @@ class Filter:
 
         self.valves = self.Valves(
             mlflow_tracking_uri=os.getenv(
-                "MLFLOW_TRACKING_URI", "http://localhost:5000"
+                "MLFLOW_TRACKING_URI", "http://mlflow.mlflow.svc.cluster.local"
             ),
             debug=os.getenv("DEBUG_MODE", "false").lower() == "true",
             mlflow_experiment_name=os.getenv("MLFLOW_EXPERIMENT_NAME", "open-webui"),
