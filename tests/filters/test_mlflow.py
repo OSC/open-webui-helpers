@@ -460,7 +460,10 @@ def test_filter_init_env_defaults():
     """Test Filter initialization uses environment variable defaults"""
     with patch.dict("os.environ", {}, clear=True):
         filter_instance = mlflow.Filter()
-        assert filter_instance.valves.mlflow_tracking_uri == "http://mlflow.mlflow.svc.cluster.local"
+        assert (
+            filter_instance.valves.mlflow_tracking_uri
+            == "http://mlflow.mlflow.svc.cluster.local"
+        )
         assert filter_instance.valves.mlflow_experiment_name == "openwebui-tracking"
         assert filter_instance.valves.debug is False
 
@@ -478,7 +481,7 @@ def test_log_no_output_when_debug_disabled(caplog, mocker):
     """Test logger does not log debug when debug is False"""
     filter_instance = mlflow.Filter()
     filter_instance.valves.debug = False
-    
+
     # Loguru always logs, but we can verify the debug level is used
     # by checking that the logger is called with debug level
     with caplog.at_level(logging.WARNING):
@@ -931,7 +934,9 @@ async def test_outlet_handles_mlflow_exception(mocker, caplog):
 
         await filter_instance.inlet(body, None, meta, None)
 
-        with patch("mlflow.start_span_no_context", side_effect=Exception("MLflow error")):
+        with patch(
+            "mlflow.start_span_no_context", side_effect=Exception("MLflow error")
+        ):
             with patch("mlflow.set_tracking_uri"):
                 with patch("mlflow.set_experiment"):
                     # Should not raise exception
@@ -1831,12 +1836,12 @@ def test_stream_exception_metric(mocker, caplog):
     mock_logger.bind.return_value = mock_logger
     mock_logger.error.return_value = None
     mock_logger.exception.return_value = None
-    
+
     with mocker.patch.object(filter_instance, "logger", mock_logger):
         # Make the first debug call succeed but second (exception) fail
         # This will trigger the finally block with error set
         mock_logger.bind.side_effect = Exception("Test error in bind")
-        
+
         event = {"choices": [{"delta": {"tool_calls": [{"index": 0}]}}]}
         # Should not raise exception
         result = filter_instance.stream(event, meta, None)
