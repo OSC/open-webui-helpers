@@ -480,61 +480,92 @@ class Filter:
         __model__: dict = {},
     ) -> dict:
 
-        meta = __metadata__ if __metadata__ is not None else {}
-        if is_title_generation(body, meta):
-            meta["_mlflow_skip"] = True
-            if __request__ is not None and hasattr(__request__, "state"):
-                __request__.state.mlflow_skip = True
-            return body
-
-        start_time_ns = time.time_ns()
-        messages = body.get("messages", [])
-        session_id, source = self._resolve_session_id(body, meta, __request__)
-        user_agent = self._get_header(__request__, "user-agent") or "unknown"
-        chat_id = "unknown"
-        user_name = "unknown"
-        account = "N/A"
+        session_id = "unknown"
+        username = "unknown"
+        group = "unknown"
+        client = "unknown"
+        hostname = "unknown"
+        working_dir = "unknown"
         model = "unknown"
 
-        req_key = meta.get("_mlflow_req_id")
-        if not req_key:
-            req_key = str(uuid.uuid4())
-            meta["_mlflow_req_id"] = req_key
+        try:
+            meta = __metadata__ if __metadata__ is not None else {}
+            if is_title_generation(body, meta):
+                meta["_mlflow_skip"] = True
+                if __request__ is not None and hasattr(__request__, "state"):
+                    __request__.state.mlflow_skip = True
+                return body
 
-        if __request__ is not None and hasattr(__request__, "state"):
-            __request__.state.mlflow_req_key = req_key
+            start_time_ns = time.time_ns()
+            messages = body.get("messages", [])
+            session_id, source = self._resolve_session_id(body, meta, __request__)
+            user_agent = self._get_header(__request__, "user-agent") or "unknown"
+            req_key = meta.get("_mlflow_req_id")
+            if not req_key:
+                req_key = str(uuid.uuid4())
+                meta["_mlflow_req_id"] = req_key
 
-        if len(self.pending_inlets) >= 500:
-            self.pending_inlets.pop(next(iter(self.pending_inlets)), None)
+            if __request__ is not None and hasattr(__request__, "state"):
+                __request__.state.mlflow_req_key = req_key
 
-        tool_exchanges = extract_trailing_tool_exchanges(messages)
-        is_tool_continuation = bool(messages) and messages[-1].get("role") == "tool"
+            if len(self.pending_inlets) >= 500:
+                self.pending_inlets.pop(next(iter(self.pending_inlets)), None)
 
-        self.pending_inlets[req_key] = {
-            "start_time_ns": start_time_ns,
-            "session_id": session_id,
-            "session_source": source,
-            "client": self._infer_client(source, user_agent),
-            "user_agent": user_agent,
-            "stream": bool(body.get("stream", False)),
-            "input": extract_latest_user_input(get_last_user_message(messages)),
-            "input_msg_count": len(messages),
-            "is_tool_continuation": is_tool_continuation,
-            "tool_exchanges": tool_exchanges,
-            "streamed_tool_calls": {},
-            "streamed_reasoning": [],
-            "reasoning_start_ns": None,
-            "reasoning_end_ns": None,
-            "model": body.get("model"),
-            "username": self._get_header(__request__, "x-osc-user") or "unknown",
-            "group": self._get_header(__request__, "x-osc-group") or "unknown",
-            "hostname": self._get_header(__request__, "x-osc-host") or "unknown",
-            "working_dir": self._get_header(__request__, "x-osc-cwd") or "unknown",
-        }
-        self.logger.debug(
-            f"Stored inlet snapshot — req_key: {req_key}, "
-            f"session_id: {session_id} (source: {source})"
-        )
+            tool_exchanges = extract_trailing_tool_exchanges(messages)
+            is_tool_continuation = bool(messages) and messages[-1].get("role") == "tool"
+
+            username = self._get_header(__request__, "x-osc-user") or "unknown"
+            group = self._get_header(__request__, "x-osc-group") or "unknown"
+            hostname = self._get_header(__request__, "x-osc-host") or "unknown"
+            working_dir = self._get_header(__request__, "x-osc-cwd") or "unknown"
+            client = self._infer_client(source, user_agent)
+            model = body.get("model")
+
+            self.pending_inlets[req_key] = {
+                "start_time_ns": start_time_ns,
+                "session_id": session_id,
+                "session_source": source,
+                "client": client,
+                "user_agent": user_agent,
+                "stream": bool(body.get("stream", False)),
+                "input": extract_latest_user_input(get_last_user_message(messages)),
+                "input_msg_count": len(messages),
+                "is_tool_continuation": is_tool_continuation,
+                "tool_exchanges": tool_exchanges,
+                "streamed_tool_calls": {},
+                "streamed_reasoning": [],
+                "reasoning_start_ns": None,
+                "reasoning_end_ns": None,
+                "model": model,
+                "username": username,
+                "group": group,
+                "hostname": hostname,
+                "working_dir": working_dir,
+            }
+            self.logger.debug(
+                f"Stored inlet snapshot — req_key: {req_key}, "
+                f"session_id: {session_id} (source: {source})"
+            )
+        except Exception as e:
+            self.logger.bind(
+                error_tag = self.error_tag,
+                source="inlet",
+                id=str(session_id)[:250],
+                user=username,
+                group=group,
+                client=client,
+                hostname=hostname,
+                working_dir=working_dir,
+                model=model
+            ).error(e)
+            self.logger.bind(error_tag=self.error_tag).exception(
+                f"An unhandled exception occurred while attempting to log MLflow trace ({type(e).__name__}) "
+                f"for session: {session_id}: {e}",
+            )
+            error = "exception"
+        finally:
+            if error is not None:
+                errors_total_metric.add(1, {"error": error if error else "unknown"})
         return body
 
     def stream(
@@ -543,6 +574,7 @@ class Filter:
         __metadata__: Optional[dict] = None,
         __request__: Optional[Any] = None,
     ) -> dict:
+        req_key = "N/A"
         try:
             meta = __metadata__ if __metadata__ is not None else {}
             req_key = meta.get("_mlflow_req_id")
@@ -574,7 +606,17 @@ class Filter:
                         inlet_data["reasoning_end_ns"] = now_ns
                         inlet_data["streamed_reasoning"].append(reasoning_chunk)
         except Exception as e:
-            self.log(f"[WARNING] Stream capture error: {e}")
+            self.logger.bind(
+                error_tag = self.error_tag,
+                source="stream",
+                req_key=req_key
+            ).error(e)
+            self.logger.bind(error_tag=self.error_tag).exception(
+                f"An unhandled exception occurred while attempting to log MLFlow trace during stream capture: {e}"
+            )
+        finally:
+            if error is not None:
+                errors_total_metric.add(1, {"error": error if error else "unknown"})
 
         return event
 
@@ -587,202 +629,210 @@ class Filter:
         __model__: dict = {},
     ) -> dict:
 
-        meta = __metadata__ if __metadata__ is not None else {}
-        if (
-            meta.get("_mlflow_skip")
-            or (
-                __request__ is not None
-                and hasattr(__request__, "state")
-                and getattr(__request__.state, "mlflow_skip", False)
-            )
-            or is_title_generation(body, meta)
-        ):
-            return body
-
-        end_time_ns = time.time_ns()
-
-        req_key = meta.get("_mlflow_req_id")
-        if not req_key and __request__ is not None and hasattr(__request__, "state"):
-            req_key = getattr(__request__.state, "mlflow_req_key", None)
-
-        inlet_data = self.pending_inlets.pop(req_key, None) if req_key else None
-        inlet_data = inlet_data or {}
-
-        if inlet_data.get("session_id"):
-            session_id = inlet_data["session_id"]
-            source = inlet_data.get("session_source", "inlet")
-        else:
-            session_id, source = self._resolve_session_id(body, meta, __request__)
-
-        start_time_ns = inlet_data.get("start_time_ns")
-        latency_ms = (
-            round((end_time_ns - start_time_ns) / 1_000_000, 2)
-            if start_time_ns is not None
-            else None
-        )
-
-        user_agent = (
-            inlet_data.get("user_agent")
-            or self._get_header(__request__, "user-agent")
-            or "unknown"
-        )
-        client = inlet_data.get("client") or self._infer_client(source, user_agent)
-        is_stream = inlet_data.get("stream", bool(body.get("stream", False)))
-
-        messages = body.get("messages", [])
-        inlet_msg_count = inlet_data.get("input_msg_count")
-        inlet_tool_exchanges = (
-            inlet_data.get("tool_exchanges")
-            if "tool_exchanges" in inlet_data
-            else extract_trailing_tool_exchanges(messages)
-        )
-        is_tool_continuation = inlet_data.get(
-            "is_tool_continuation",
-            bool(messages) and messages[-1].get("role") == "tool",
-        )
-        model = str(inlet_data.get("model") or body.get("model") or "unknown")
-        user_input = inlet_data.get("input") or extract_latest_user_input(
-            get_last_user_message(messages)
-        )
-        username = inlet_data.get("username")
-        group = inlet_data.get("group")
-        hostname = inlet_data.get("hostname")
-        working_dir = inlet_data.get("working_dir")
-
-        turn_count = sum(1 for m in messages if m.get("role") == "user")
-
-        assistant_message_obj = get_last_assistant_message_obj(messages)
-        raw_assistant_message = (
-            extract_text_content(assistant_message_obj.get("content"))
-            if assistant_message_obj
-            else (get_last_assistant_message(messages) or "")
-        )
-
-        # Always strip <details type="reasoning"> / <think> blocks from response text
-        embedded_reasoning, assistant_message, details_duration_ms = (
-            split_reasoning_and_content(raw_assistant_message)
-        )
-
-        structured_reasoning = extract_structured_reasoning(
-            messages, body, inlet_msg_count
-        )
-        streamed_reasoning = "".join(inlet_data.get("streamed_reasoning") or []).strip()
-        reasoning = structured_reasoning or streamed_reasoning or embedded_reasoning
-
-        reasoning_start_ns = inlet_data.get("reasoning_start_ns")
-        reasoning_end_ns = inlet_data.get("reasoning_end_ns")
-        if reasoning_start_ns is not None and reasoning_end_ns is not None:
-            reasoning_latency_ms = round(
-                (reasoning_end_ns - reasoning_start_ns) / 1_000_000, 2
-            )
-        else:
-            reasoning_latency_ms = details_duration_ms
-
-        tool_calls = extract_tool_calls(messages, body, inlet_msg_count)
-        if not tool_calls and inlet_data.get("streamed_tool_calls"):
-            streamed = inlet_data["streamed_tool_calls"]
-            tool_calls = [streamed[k] for k in sorted(streamed)]
-
-        # Extract token usage if available
-        token_usage = {}
-        info = (
-            (assistant_message_obj.get("usage") if assistant_message_obj else None)
-            or body.get("usage")
-            or {}
-        )
-        input_tokens = info.get("prompt_eval_count") or info.get("prompt_tokens")
-        output_tokens = info.get("eval_count") or info.get("completion_tokens")
-        reasoning_tokens = extract_reasoning_tokens(info)
-        if input_tokens is not None:
-            token_usage[TokenUsageKey.INPUT_TOKENS] = int(input_tokens)
-        if output_tokens is not None:
-            token_usage[TokenUsageKey.OUTPUT_TOKENS] = int(output_tokens)
-        if input_tokens is not None and output_tokens is not None:
-            token_usage[TokenUsageKey.TOTAL_TOKENS] = int(input_tokens) + int(
-                output_tokens
-            )
-
-        # Trace metadata (immutable string key-values; reserved keys populate MLflow UI columns)
-        trace_metadata = {
-            "mlflow.trace.session": str(session_id)[:250],
-            "mlflow.trace.user": username,
-            "username": username,
-            "group": group,
-            "hostname": hostname,
-            "working_dir": working_dir,
-            "client": client,
-            "session_source": source,
-        }
-
-        # Trace tags (filterable/searchable string key-values in the MLflow UI)
-        trace_tags = {
-            "model": model,
-            "username": username,
-            "client": client,
-            "stream": str(is_stream).lower(),
-        }
-        if tool_calls:
-            trace_tags["has_tool_calls"] = "true"
-        if inlet_tool_exchanges:
-            trace_tags["has_tool_results"] = "true"
-        if reasoning:
-            trace_tags["has_reasoning"] = "true"
-
-        # Span attributes (preserves numeric and nested values)
-        span_attributes: dict[str, Any] = {
-            SpanAttributeKey.MODEL: model,
-            "client": client,
-            "user_agent": user_agent,
-            "turn_count": turn_count,
-            "message_count": len(messages),
-            "user": username,
-            "group": group,
-            "hostname": hostname,
-            "working_dir": working_dir,
-        }
-        if latency_ms is not None:
-            span_attributes["latency_ms"] = latency_ms
-        if token_usage:
-            span_attributes[SpanAttributeKey.CHAT_USAGE] = token_usage
-        if reasoning:
-            span_attributes["reasoning_char_count"] = len(reasoning)
-        if reasoning_latency_ms is not None:
-            span_attributes["reasoning_latency_ms"] = reasoning_latency_ms
-        if reasoning_tokens is not None:
-            span_attributes["reasoning_tokens"] = reasoning_tokens
-        if tool_calls:
-            span_attributes["tool_call_count"] = len(tool_calls)
-            tool_names = [n for n in (_extract_tool_name(tc) for tc in tool_calls) if n]
-            if tool_names:
-                span_attributes["tool_names"] = tool_names
-        if inlet_tool_exchanges:
-            span_attributes["tool_result_count"] = len(inlet_tool_exchanges)
-
-        span_inputs: dict[str, Any] = {}
-        if not is_tool_continuation:
-            span_inputs["user"] = user_input
-        if inlet_tool_exchanges:
-            span_inputs["tool_results"] = [
-                {
-                    "tool_call_id": ex["tool_call_id"],
-                    "name": ex["name"],
-                    "arguments": ex["arguments"],
-                    "output": ex["output"],
-                }
-                for ex in inlet_tool_exchanges
-            ]
-
-        span_outputs: dict[str, Any] = {}
-        if reasoning:
-            span_outputs["reasoning"] = reasoning
-        if assistant_message or (not tool_calls and not reasoning):
-            span_outputs["response"] = assistant_message
-        if tool_calls:
-            span_outputs["tool_calls"] = tool_calls
-
-        span_start_ns = start_time_ns or end_time_ns
+        session_id = "unknown"
+        username = "unknown"
+        group = "unknown"
+        client = "unknown"
+        hostname = "unknown"
+        working_dir = "unknown"
+        model = "unknown"
 
         try:
+            meta = __metadata__ if __metadata__ is not None else {}
+            if (
+                meta.get("_mlflow_skip")
+                or (
+                    __request__ is not None
+                    and hasattr(__request__, "state")
+                    and getattr(__request__.state, "mlflow_skip", False)
+                )
+                or is_title_generation(body, meta)
+            ):
+                return body
+
+            end_time_ns = time.time_ns()
+
+            req_key = meta.get("_mlflow_req_id")
+            if not req_key and __request__ is not None and hasattr(__request__, "state"):
+                req_key = getattr(__request__.state, "mlflow_req_key", None)
+
+            inlet_data = self.pending_inlets.pop(req_key, None) if req_key else None
+            inlet_data = inlet_data or {}
+
+            if inlet_data.get("session_id"):
+                session_id = inlet_data["session_id"]
+                source = inlet_data.get("session_source", "inlet")
+            else:
+                session_id, source = self._resolve_session_id(body, meta, __request__)
+
+            start_time_ns = inlet_data.get("start_time_ns")
+            latency_ms = (
+                round((end_time_ns - start_time_ns) / 1_000_000, 2)
+                if start_time_ns is not None
+                else None
+            )
+
+            user_agent = (
+                inlet_data.get("user_agent")
+                or self._get_header(__request__, "user-agent")
+                or "unknown"
+            )
+            client = inlet_data.get("client") or self._infer_client(source, user_agent)
+            is_stream = inlet_data.get("stream", bool(body.get("stream", False)))
+
+            messages = body.get("messages", [])
+            inlet_msg_count = inlet_data.get("input_msg_count")
+            inlet_tool_exchanges = (
+                inlet_data.get("tool_exchanges")
+                if "tool_exchanges" in inlet_data
+                else extract_trailing_tool_exchanges(messages)
+            )
+            is_tool_continuation = inlet_data.get(
+                "is_tool_continuation",
+                bool(messages) and messages[-1].get("role") == "tool",
+            )
+            model = str(inlet_data.get("model") or body.get("model") or "unknown")
+            user_input = inlet_data.get("input") or extract_latest_user_input(
+                get_last_user_message(messages)
+            )
+            username = inlet_data.get("username")
+            group = inlet_data.get("group")
+            hostname = inlet_data.get("hostname")
+            working_dir = inlet_data.get("working_dir")
+
+            turn_count = sum(1 for m in messages if m.get("role") == "user")
+
+            assistant_message_obj = get_last_assistant_message_obj(messages)
+            raw_assistant_message = (
+                extract_text_content(assistant_message_obj.get("content"))
+                if assistant_message_obj
+                else (get_last_assistant_message(messages) or "")
+            )
+
+            # Always strip <details type="reasoning"> / <think> blocks from response text
+            embedded_reasoning, assistant_message, details_duration_ms = (
+                split_reasoning_and_content(raw_assistant_message)
+            )
+
+            structured_reasoning = extract_structured_reasoning(
+                messages, body, inlet_msg_count
+            )
+            streamed_reasoning = "".join(inlet_data.get("streamed_reasoning") or []).strip()
+            reasoning = structured_reasoning or streamed_reasoning or embedded_reasoning
+
+            reasoning_start_ns = inlet_data.get("reasoning_start_ns")
+            reasoning_end_ns = inlet_data.get("reasoning_end_ns")
+            if reasoning_start_ns is not None and reasoning_end_ns is not None:
+                reasoning_latency_ms = round(
+                    (reasoning_end_ns - reasoning_start_ns) / 1_000_000, 2
+                )
+            else:
+                reasoning_latency_ms = details_duration_ms
+
+            tool_calls = extract_tool_calls(messages, body, inlet_msg_count)
+            if not tool_calls and inlet_data.get("streamed_tool_calls"):
+                streamed = inlet_data["streamed_tool_calls"]
+                tool_calls = [streamed[k] for k in sorted(streamed)]
+
+            # Extract token usage if available
+            token_usage = {}
+            info = (
+                (assistant_message_obj.get("usage") if assistant_message_obj else None)
+                or body.get("usage")
+                or {}
+            )
+            input_tokens = info.get("prompt_eval_count") or info.get("prompt_tokens")
+            output_tokens = info.get("eval_count") or info.get("completion_tokens")
+            reasoning_tokens = extract_reasoning_tokens(info)
+            if input_tokens is not None:
+                token_usage[TokenUsageKey.INPUT_TOKENS] = int(input_tokens)
+            if output_tokens is not None:
+                token_usage[TokenUsageKey.OUTPUT_TOKENS] = int(output_tokens)
+            if input_tokens is not None and output_tokens is not None:
+                token_usage[TokenUsageKey.TOTAL_TOKENS] = int(input_tokens) + int(
+                    output_tokens
+                )
+
+            # Trace metadata (immutable string key-values; reserved keys populate MLflow UI columns)
+            trace_metadata = {
+                "mlflow.trace.session": str(session_id)[:250],
+                "mlflow.trace.user": username,
+                "username": username,
+                "group": group,
+                "hostname": hostname,
+                "working_dir": working_dir,
+                "client": client,
+                "session_source": source,
+            }
+
+            # Trace tags (filterable/searchable string key-values in the MLflow UI)
+            trace_tags = {
+                "model": model,
+                "username": username,
+                "client": client,
+                "stream": str(is_stream).lower(),
+            }
+            if tool_calls:
+                trace_tags["has_tool_calls"] = "true"
+            if inlet_tool_exchanges:
+                trace_tags["has_tool_results"] = "true"
+            if reasoning:
+                trace_tags["has_reasoning"] = "true"
+
+            # Span attributes (preserves numeric and nested values)
+            span_attributes: dict[str, Any] = {
+                SpanAttributeKey.MODEL: model,
+                "client": client,
+                "user_agent": user_agent,
+                "turn_count": turn_count,
+                "message_count": len(messages),
+                "user": username,
+                "group": group,
+                "hostname": hostname,
+                "working_dir": working_dir,
+            }
+            if latency_ms is not None:
+                span_attributes["latency_ms"] = latency_ms
+            if token_usage:
+                span_attributes[SpanAttributeKey.CHAT_USAGE] = token_usage
+            if reasoning:
+                span_attributes["reasoning_char_count"] = len(reasoning)
+            if reasoning_latency_ms is not None:
+                span_attributes["reasoning_latency_ms"] = reasoning_latency_ms
+            if reasoning_tokens is not None:
+                span_attributes["reasoning_tokens"] = reasoning_tokens
+            if tool_calls:
+                span_attributes["tool_call_count"] = len(tool_calls)
+                tool_names = [n for n in (_extract_tool_name(tc) for tc in tool_calls) if n]
+                if tool_names:
+                    span_attributes["tool_names"] = tool_names
+            if inlet_tool_exchanges:
+                span_attributes["tool_result_count"] = len(inlet_tool_exchanges)
+
+            span_inputs: dict[str, Any] = {}
+            if not is_tool_continuation:
+                span_inputs["user"] = user_input
+            if inlet_tool_exchanges:
+                span_inputs["tool_results"] = [
+                    {
+                        "tool_call_id": ex["tool_call_id"],
+                        "name": ex["name"],
+                        "arguments": ex["arguments"],
+                        "output": ex["output"],
+                    }
+                    for ex in inlet_tool_exchanges
+                ]
+
+            span_outputs: dict[str, Any] = {}
+            if reasoning:
+                span_outputs["reasoning"] = reasoning
+            if assistant_message or (not tool_calls and not reasoning):
+                span_outputs["response"] = assistant_message
+            if tool_calls:
+                span_outputs["tool_calls"] = tool_calls
+
+            span_start_ns = start_time_ns or end_time_ns
+
             self._ensure_mlflow_configured()
 
             span = mlflow.start_span_no_context(
@@ -859,6 +909,7 @@ class Filter:
         except Exception as e:
             self.logger.bind(
                 error_tag = self.error_tag,
+                source="outlet",
                 id=str(session_id)[:250],
                 user=username,
                 group=group,
