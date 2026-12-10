@@ -400,7 +400,7 @@ class Filter:
     def __init__(self):
         self.type = "filter"
         self.name = "MLflow Filter"
-        self.token_path = '/var/run/secrets/mlflow/token'
+        self.token_path = "/var/run/secrets/mlflow/token"
         self.valves = self.Valves()
 
         self.pending_inlets: dict = {}
@@ -548,7 +548,7 @@ class Filter:
             )
         except Exception as e:
             self.logger.bind(
-                error_tag = self.error_tag,
+                error_tag=self.error_tag,
                 source="inlet",
                 id=str(session_id)[:250],
                 user=username,
@@ -556,7 +556,7 @@ class Filter:
                 client=client,
                 hostname=hostname,
                 working_dir=working_dir,
-                model=model
+                model=model,
             ).error(e)
             self.logger.bind(error_tag=self.error_tag).exception(
                 f"An unhandled exception occurred while attempting to log MLflow trace ({type(e).__name__}) "
@@ -607,9 +607,7 @@ class Filter:
                         inlet_data["streamed_reasoning"].append(reasoning_chunk)
         except Exception as e:
             self.logger.bind(
-                error_tag = self.error_tag,
-                source="stream",
-                req_key=req_key
+                error_tag=self.error_tag, source="stream", req_key=req_key
             ).error(e)
             self.logger.bind(error_tag=self.error_tag).exception(
                 f"An unhandled exception occurred while attempting to log MLFlow trace during stream capture: {e}"
@@ -653,7 +651,11 @@ class Filter:
             end_time_ns = time.time_ns()
 
             req_key = meta.get("_mlflow_req_id")
-            if not req_key and __request__ is not None and hasattr(__request__, "state"):
+            if (
+                not req_key
+                and __request__ is not None
+                and hasattr(__request__, "state")
+            ):
                 req_key = getattr(__request__.state, "mlflow_req_key", None)
 
             inlet_data = self.pending_inlets.pop(req_key, None) if req_key else None
@@ -717,7 +719,9 @@ class Filter:
             structured_reasoning = extract_structured_reasoning(
                 messages, body, inlet_msg_count
             )
-            streamed_reasoning = "".join(inlet_data.get("streamed_reasoning") or []).strip()
+            streamed_reasoning = "".join(
+                inlet_data.get("streamed_reasoning") or []
+            ).strip()
             reasoning = structured_reasoning or streamed_reasoning or embedded_reasoning
 
             reasoning_start_ns = inlet_data.get("reasoning_start_ns")
@@ -803,7 +807,9 @@ class Filter:
                 span_attributes["reasoning_tokens"] = reasoning_tokens
             if tool_calls:
                 span_attributes["tool_call_count"] = len(tool_calls)
-                tool_names = [n for n in (_extract_tool_name(tc) for tc in tool_calls) if n]
+                tool_names = [
+                    n for n in (_extract_tool_name(tc) for tc in tool_calls) if n
+                ]
                 if tool_names:
                     span_attributes["tool_names"] = tool_names
             if inlet_tool_exchanges:
@@ -908,7 +914,7 @@ class Filter:
             )
         except Exception as e:
             self.logger.bind(
-                error_tag = self.error_tag,
+                error_tag=self.error_tag,
                 source="outlet",
                 id=str(session_id)[:250],
                 user=username,
@@ -916,7 +922,7 @@ class Filter:
                 client=client,
                 hostname=hostname,
                 working_dir=working_dir,
-                model=model
+                model=model,
             ).error(e)
             self.logger.bind(error_tag=self.error_tag).exception(
                 f"An unhandled exception occurred while attempting to log MLflow trace ({type(e).__name__}) "
