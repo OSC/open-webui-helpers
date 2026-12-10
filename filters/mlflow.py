@@ -5,11 +5,19 @@ description: A filter pipeline that uses MLflow for tracing multi-turn chat sess
 
 from typing import Any, Dict, List, Optional, Tuple
 import json
-import logging
+from loguru import logger
 import os
 import re
 import time
 import uuid
+
+meter = metrics.get_meter("openwebui.custom.accounting")
+
+errors_total_metric = meter.create_counter(
+    name="osc.k8.mlflow.errors.total",
+    description="Tracks number of errors that have occurred",
+    unit="1",
+)
 
 from open_webui.utils.misc import get_last_assistant_message, get_last_user_message
 from pydantic import BaseModel
@@ -396,11 +404,8 @@ class Filter:
 
         self.pending_inlets: dict = {}
         self._mlflow_config: Optional[tuple] = None
-        self.logger = logging.getLogger(__name__)
-
-    def log(self, message: str):
-        if self.valves.debug:
-            self.logger.warning(message)
+        self.logger = logger
+        self.error_tag = "mlflow-error"
 
     def _ensure_mlflow_configured(self):
         config = (
@@ -415,7 +420,7 @@ class Filter:
         mlflow.set_tracking_uri(self.valves.mlflow_tracking_uri)
         mlflow.set_experiment(self.valves.mlflow_experiment_name)
         self._mlflow_config = config
-        self.log(
+        self.logger.debug(
             f"MLflow configured — uri: {self.valves.mlflow_tracking_uri}, "
             f"experiment: {self.valves.mlflow_experiment_name}",
         )
@@ -471,21 +476,24 @@ class Filter:
         __user__: Optional[dict] = None,
         __metadata__: Optional[dict] = None,
         __request__: Optional[Any] = None,
+        __model__: dict = {},
     ) -> dict:
-        self.log("MLflow Filter INLET called")
 
         meta = __metadata__ if __metadata__ is not None else {}
         if is_title_generation(body, meta):
             meta["_mlflow_skip"] = True
             if __request__ is not None and hasattr(__request__, "state"):
                 __request__.state.mlflow_skip = True
-            self.log("Skipping MLflow trace for title generation request")
             return body
 
         start_time_ns = time.time_ns()
         messages = body.get("messages", [])
         session_id, source = self._resolve_session_id(body, meta, __request__)
         user_agent = self._get_header(__request__, "user-agent") or "unknown"
+        chat_id = "unknown"
+        user_name = "unknown"
+        account = "N/A"
+        model = "unknown"
 
         req_key = meta.get("_mlflow_req_id")
         if not req_key:
@@ -522,8 +530,7 @@ class Filter:
             "hostname": self._get_header(__request__, "x-osc-host") or "unknown",
             "working_dir": self._get_header(__request__, "x-osc-cwd") or "unknown",
         }
-
-        self.log(
+        self.logger.debug(
             f"Stored inlet snapshot — req_key: {req_key}, "
             f"session_id: {session_id} (source: {source})"
         )
@@ -576,8 +583,8 @@ class Filter:
         __user__: Optional[dict] = None,
         __metadata__: Optional[dict] = None,
         __request__: Optional[Any] = None,
+        __model__: dict = {},
     ) -> dict:
-        self.log("MLflow Filter OUTLET called")
 
         meta = __metadata__ if __metadata__ is not None else {}
         if (
@@ -589,7 +596,6 @@ class Filter:
             )
             or is_title_generation(body, meta)
         ):
-            self.log("Skipping MLflow outlet for title generation request")
             return body
 
         end_time_ns = time.time_ns()
@@ -844,15 +850,29 @@ class Filter:
 
             span.end(outputs=span_outputs, end_time_ns=end_time_ns)
 
-            self.log(
+            self.logger.debug(
                 f"MLflow trace logged — session_id: {session_id} (source: {source}), "
                 f"user: {username}, latency_ms: {latency_ms}, "
                 f"has_reasoning: {bool(reasoning)}"
             )
         except Exception as e:
-            self.log(
-                f"[WARNING] Failed to log MLflow trace ({type(e).__name__}) "
+            self.logger.bind(
+                error_tag = self.error_tag,
+                id=str(session_id)[:250],
+                user=username,
+                group=group,
+                client=client,
+                hostname=hostname,
+                working_dir=working_dir,
+                model=model
+            ).error(e)
+            self.logger.bind(error_tag=self.error_tag).exception(
+                f"An unhandled exception occurred while attempting to log MLflow trace ({type(e).__name__}) "
                 f"for session: {session_id}: {e}",
             )
+            error = "exception"
+        finally:
+            if error is not None:
+                errors_total_metric.add(1, {"error": error if error else "unknown"})
 
         return body
