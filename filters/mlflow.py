@@ -12,6 +12,12 @@ import re
 import time
 import uuid
 
+from open_webui.utils.misc import get_last_assistant_message, get_last_user_message
+from pydantic import BaseModel
+import mlflow
+from mlflow.entities import SpanType
+from mlflow.tracing.constant import SpanAttributeKey, TokenUsageKey
+
 meter = metrics.get_meter("openwebui.custom.accounting")
 
 errors_total_metric = meter.create_counter(
@@ -20,11 +26,6 @@ errors_total_metric = meter.create_counter(
     unit="1",
 )
 
-from open_webui.utils.misc import get_last_assistant_message, get_last_user_message
-from pydantic import BaseModel
-import mlflow
-from mlflow.entities import SpanType
-from mlflow.tracing.constant import SpanAttributeKey, TokenUsageKey
 
 SESSION_HEADERS = (
     "x-opencode-session",
@@ -413,7 +414,7 @@ class Filter:
             self.valves.mlflow_tracking_uri,
             self.valves.mlflow_experiment_name,
         )
-        with open(token_path, "r") as f:
+        with open(self.token_path, "r") as f:
             os.environ["MLFLOW_TRACKING_TOKEN"] = f.read().strip()
         if self._mlflow_config == config:
             return
@@ -479,6 +480,7 @@ class Filter:
         __request__: Optional[Any] = None,
         __model__: dict = {},
     ) -> dict:
+        error = None
 
         session_id = "unknown"
         username = "unknown"
@@ -574,6 +576,7 @@ class Filter:
         __metadata__: Optional[dict] = None,
         __request__: Optional[Any] = None,
     ) -> dict:
+        error = None
         req_key = "N/A"
         try:
             meta = __metadata__ if __metadata__ is not None else {}
@@ -626,6 +629,7 @@ class Filter:
         __request__: Optional[Any] = None,
         __model__: dict = {},
     ) -> dict:
+        error = None
 
         session_id = "unknown"
         username = "unknown"
