@@ -391,6 +391,7 @@ class Filter:
     def __init__(self):
         self.type = "filter"
         self.name = "MLflow Filter"
+        self.token_path = '/var/run/secrets/mlflow/token'
         self.valves = self.Valves()
 
         self.pending_inlets: dict = {}
@@ -406,7 +407,7 @@ class Filter:
             self.valves.mlflow_tracking_uri,
             self.valves.mlflow_experiment_name,
         )
-        with open("/var/run/secrets/mlflow/token", "r") as f:
+        with open(token_path, "r") as f:
             os.environ["MLFLOW_TRACKING_TOKEN"] = f.read().strip()
         if self._mlflow_config == config:
             return
