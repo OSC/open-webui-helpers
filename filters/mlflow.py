@@ -6,6 +6,7 @@ description: A filter pipeline that uses MLflow for tracing multi-turn chat sess
 from typing import Any, Dict, List, Optional, Tuple
 import json
 from loguru import logger
+from opentelemetry import metrics
 import os
 import re
 import time
