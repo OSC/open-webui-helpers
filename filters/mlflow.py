@@ -615,6 +615,7 @@ class Filter:
             self.logger.bind(error_tag=self.error_tag).exception(
                 f"An unhandled exception occurred while attempting to log MLFlow trace during stream capture: {e}"
             )
+            error = "exception"
         finally:
             if error is not None:
                 errors_total_metric.add(1, {"error": error if error else "unknown"})
