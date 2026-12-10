@@ -8,3 +8,5 @@ pytest-httpx==0.36.2
 pytest-loguru==0.4.1
 # Match what open-webui 0.11.1 has for filelock
 filelock==3.32.3
+# MLFlow
+mlflow==3.18.0
