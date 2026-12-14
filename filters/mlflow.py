@@ -390,7 +390,7 @@ class Filter:
         pipelines: List[str] = []
         priority: int = 0
         mlflow_tracking_uri: str = os.getenv(
-            "MLFLOW_TRACKING_URI", "http://mlflow.mlflow.svc.cluster.local"
+            "MLFLOW_TRACKING_URI", "http://mlflow.mlflow.svc.cluster.local:80"
         )
         mlflow_experiment_name: str = os.getenv(
             "MLFLOW_EXPERIMENT_NAME", "openwebui-tracking"
