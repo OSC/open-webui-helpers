@@ -207,6 +207,22 @@ def test_is_title_generation_generate_concise_title():
     assert mlflow.is_title_generation(body, meta) is True
 
 
+def test_is_title_generation_first_message_reply_title():
+    """Test is_title_generation detects 'here is the first message' AND 'reply with only the title'"""
+    body = {
+        "messages": [
+            {
+                "role": "user",
+                "content": """Here is the first message of the conversation
+                This is a test query
+                Please reply with only the title.""",
+            }
+        ]
+    }
+    meta = {}
+    assert mlflow.is_title_generation(body, meta) is True
+
+
 def test_is_title_generation_not_title_generation():
     """Test is_title_generation returns False for normal requests"""
     body = {

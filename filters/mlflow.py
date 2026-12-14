@@ -253,6 +253,10 @@ def is_title_generation(body: dict, meta: dict) -> bool:
         if role == "user" and (
             "generate a concise, 3-5 word title" in text
             or ("### task:" in text and "title" in text and "<chat_history>" in text)
+            or (
+                "here is the first message of the conversation" in text
+                and "reply with only the title" in text
+            )
         ):
             return True
     return False
