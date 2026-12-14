@@ -236,7 +236,7 @@ def get_last_assistant_message_obj(messages: List[dict]) -> dict:
 
 
 def is_title_generation(body: dict, meta: dict) -> bool:
-    """Detect Open WebUI or client-side (e.g. OpenCode) title generation requests."""
+    """Detect client-side (i.e. OpenCode) title generation requests, which should not be sent to MLFlow."""
     task = str(
         meta.get("task") or (body.get("metadata") or {}).get("task") or ""
     ).lower()
