@@ -462,7 +462,7 @@ def test_filter_init_env_defaults():
         filter_instance = mlflow.Filter()
         assert (
             filter_instance.valves.mlflow_tracking_uri
-            == "http://mlflow.mlflow.svc.cluster.local"
+            == "http://mlflow.mlflow.svc.cluster.local:80"
         )
         assert filter_instance.valves.mlflow_experiment_name == "openwebui-tracking"
         assert filter_instance.valves.debug is False
